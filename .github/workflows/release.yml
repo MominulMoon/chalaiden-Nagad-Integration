@@ -8,6 +8,13 @@ name: Release
 on:
   push:
     branches: [main]
+    # Only what goes into the app: a README, docs or charges.json change merges without a release.
+    paths:
+      - app/**
+      - gradle/**
+      - '*.gradle.kts'
+      - gradle.properties
+      - gradlew
 
 permissions:
   contents: write
