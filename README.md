@@ -2,17 +2,7 @@
 
 Pay with bKash when you have no internet.
 
-<p align="center">
-  <a href="docs/demo.mp4"><img src="docs/demo-poster.jpg" width="640" alt="Demo film: paying a shop with Chalaiden, no internet (34 s, click to play)"></a>
-  <br><sub>▶ <a href="docs/demo.mp4">Watch the 34-second demo</a></sub>
-</p>
-
-<p align="center">
-  <img src="docs/screenshots/01-home.png" width="200" alt="Home screen">
-  <img src="docs/screenshots/02-number.png" width="200" alt="Number read from a card">
-  <img src="docs/screenshots/03-amount.png" width="200" alt="Amount entry">
-  <img src="docs/screenshots/04-pin.png" width="200" alt="PIN and hold to pay">
-</p>
+https://github.com/user-attachments/assets/1e6c5d4d-3d96-407e-bbc5-9df13e27b597
 
 ## What it does
 
