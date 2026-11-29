@@ -78,6 +78,7 @@ import com.chalaiden.app.share.ShareApp
 import com.chalaiden.app.ui.WrongPinSheet
 import com.chalaiden.app.ui.UpdatesScreen
 import com.chalaiden.app.update.Updates
+import com.chalaiden.app.update.Charges
 import com.chalaiden.app.ui.theme.ChalaidenTheme
 import com.chalaiden.app.vendor.PhoneQuirks
 import com.chalaiden.app.ussd.Backend
@@ -105,7 +106,7 @@ private sealed interface Screen {
     data class Scan(val kind: FlowKind) : Screen
     /** [groups]: how the scanned card spaced the digits, so the rail can match it; null for the usual 3-4-4. */
     data class Number(val kind: FlowKind, val number: String, val crop: Bitmap?, val groups: List<Int>? = null) : Screen
-    data class Amount(val kind: FlowKind, val number: String, val groups: List<Int>? = null) : Screen
+    data class Amount(val kind: FlowKind, val number: String, val groups: List<Int>? = null, val reference: String = "") : Screen
     data object Running : Screen
     data class Result(val flow: UssdFlow, val outcome: Outcome, val wave: Boolean = false) : Screen
     /** [fromStart]: opened from the menu, so the steps run again from the first rather than jumping to what's missing. */
@@ -178,6 +179,7 @@ class MainActivity : FragmentActivity() {
         enableEdgeToEdge(SystemBarStyle.auto(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT), SystemBarStyle.auto(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT))
         RunCover.attach(this)
         StepReplay.attach()
+        Charges.load(this)
         OneTap.init(this)
         if (savedInstanceState == null) prefs.opens += 1 // and in onStart, when it comes back after a while
         GuideSession.bind(this)
@@ -218,6 +220,7 @@ class MainActivity : FragmentActivity() {
         checkSetup()
         // Asks GitHub at most every few hours; offline it fails quietly.
         lifecycleScope.launch { Updates.check(this@MainActivity) }
+        lifecycleScope.launch { Charges.refresh(this@MainActivity) }
     }
 
     override fun onPause() {
@@ -759,18 +762,18 @@ class MainActivity : FragmentActivity() {
                 crop = screen.crop,
                 groups = screen.groups,
                 onScan = { push(Screen.Scan(screen.kind)) },
-                onContinue = { push(Screen.Amount(screen.kind, it, screen.groups)) },
+                onContinue = { number, reference -> push(Screen.Amount(screen.kind, number, screen.groups, reference)) },
                 onBack = ::pop,
             )
             is Screen.Amount -> AmountScreen(
                 kind = screen.kind,
                 number = screen.number,
                 groups = screen.groups,
-                onPay = { amount, reference ->
+                onPay = { amount ->
                     start(
                         when (screen.kind) {
-                            FlowKind.Payment -> Flows.payment(screen.number, amount, reference)
-                            FlowKind.SendMoney -> Flows.sendMoney(screen.number, amount, reference)
+                            FlowKind.Payment -> Flows.payment(screen.number, amount, screen.reference)
+                            FlowKind.SendMoney -> Flows.sendMoney(screen.number, amount, screen.reference)
                             FlowKind.CashOut -> Flows.cashOut(screen.number, amount)
                             FlowKind.Balance -> Flows.balance()
                         }.copy(groups = screen.groups),
