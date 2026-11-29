@@ -2,7 +2,10 @@
 
 Pay with bKash when you have no internet.
 
-<!-- TODO: demo video goes here once the screens are updated -->
+<p align="center">
+  <a href="docs/demo.mp4"><img src="docs/demo-poster.jpg" width="640" alt="Demo film: paying a shop with Chalaiden, no internet (34 s, click to play)"></a>
+  <br><sub>▶ <a href="docs/demo.mp4">Watch the 34-second demo</a></sub>
+</p>
 
 <p align="center">
   <img src="docs/screenshots/01-home.png" width="200" alt="Home screen">
