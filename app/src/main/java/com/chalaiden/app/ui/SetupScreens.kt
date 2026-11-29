@@ -1,5 +1,6 @@
 package com.chalaiden.app.ui
 
+import com.chalaiden.app.BuildConfig
 import com.chalaiden.app.ui.components.BackButton
 import com.chalaiden.app.ui.components.FixedTextScale
 import com.chalaiden.app.ui.theme.Anek
@@ -251,7 +252,7 @@ fun SetupScreen(
                         // Chosen now, so it's in use as soon as the switch is on.
                         else -> "Turn on in Settings" to {
                             onChoose(Method.Accessibility)
-                            ChalaidenAccessibility.openSettings(context)
+                            A11yConsent.openSettings(context)
                         }
                     }
                     secondary = "Advanced options" to { advanced = true }
@@ -418,7 +419,11 @@ private fun WayStep(
     keyboardOn: Boolean,
     canFloat: Boolean,
 ) {
-    StepHeading("Advanced options", "Other ways to answer bKash, for phones where Automatic doesn't work. Any one is enough.")
+    StepHeading(
+        "Advanced options",
+        if (BuildConfig.PLAY) "Another way to answer bKash, for phones where Automatic doesn't work."
+        else "Other ways to answer bKash, for phones where Automatic doesn't work. Any one is enough.",
+    )
     Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         WayRow(
             icon = { GuidedBadge() },
@@ -434,14 +439,15 @@ private fun WayStep(
             },
             selected = choice == Method.Guided,
         ) { onPick(Method.Guided) }
-        WayRow(
+        // Google Play doesn't allow root or shell helpers driving another app: its build lists Guided mode only.
+        if (!BuildConfig.PLAY) WayRow(
             icon = { AppTile(R.drawable.shizuku_icon, 40) },
             title = "Shizuku",
             tag = "No root needed",
             detail = shizukuBody(shizuku, shizukuOk),
             selected = choice == Method.Shizuku,
         ) { onPick(Method.Shizuku) }
-        WayRow(
+        if (!BuildConfig.PLAY) WayRow(
             icon = { RootTrio() },
             title = "Root",
             tag = "Rooted phones",

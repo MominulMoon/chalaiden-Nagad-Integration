@@ -1,5 +1,6 @@
 package com.chalaiden.app.ui
 
+import com.chalaiden.app.BuildConfig
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.text.PlaceholderVerticalAlign
 import androidx.compose.ui.text.Placeholder
@@ -176,7 +177,7 @@ fun HomeScreen(
                     if (keyboardOff) {
                         // A session was cut off before it could switch the keyboards back on, and no root or Shizuku
                         // is here to do it now; the user can, in Settings.
-                        Callout(t.error, "Your keyboard is off", "Turn it back on in Settings, or start Shizuku and reopen Chalaiden", onFixKeyboard)
+                        Callout(t.error, "Your keyboard is off", if (BuildConfig.PLAY) "Turn it back on in Settings" else "Turn it back on in Settings, or start Shizuku and reopen Chalaiden", onFixKeyboard)
                     }
                     if (!setupDone) Callout(t.accent, "Finish setup", "So Chalaiden can answer bKash for you", onSetup)
                 }
@@ -553,7 +554,8 @@ private fun HomeMenu(
         ) {
             Item("One Tap", AppIcons.Fingerprint, onOneTap)
             Item("Share Chalaiden", AppIcons.Share, onShare)
-            Item(
+            // Google Play updates its own build.
+            if (!BuildConfig.PLAY) Item(
                 "Updates",
                 AppIcons.Download,
                 onUpdates,

@@ -1,5 +1,6 @@
 package com.chalaiden.app.ui
 
+import com.chalaiden.app.BuildConfig
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -369,13 +370,13 @@ private fun accessibilityPages(context: Context, on: Boolean) = buildList {
             "*247# menu, and only while you pay or check your balance.",
         art = { AccessibilityArt() },
         done = on,
-        action = GuideAction("Open Accessibility settings") { ChalaidenAccessibility.openSettings(context) },
+        action = GuideAction("Open Accessibility settings") { A11yConsent.openSettings(context) },
     ))
     add(GuidePage(
         title = "Your PIN, typed by you",
         body = "You type your PIN on Chalaiden's PIN pad, and it goes straight to bKash without being saved (unless " +
             "you turn on One Tap). If the bKash app ever warns you about Accessibility, turn Chalaiden off here " +
-            "and use Guided mode or Shizuku instead.",
+            (if (BuildConfig.PLAY) "and use Guided mode instead." else "and use Guided mode or Shizuku instead."),
         art = { PinArt() },
     ))
 }

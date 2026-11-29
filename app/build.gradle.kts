@@ -34,6 +34,22 @@ android {
         }
     }
 
+    // Two builds of the same app. github: the one on GitHub Releases, with every way to answer bKash (root and
+    // Shizuku too), its own update check and Share Chalaiden as an APK. play: for Google Play, which updates it
+    // and doesn't allow root or shell helpers driving another app, so those ways, the update check and the
+    // APK share are left out (see docs/play-store.md).
+    flavorDimensions += "store"
+    productFlavors {
+        create("github") {
+            dimension = "store"
+            buildConfigField("boolean", "PLAY", "false")
+        }
+        create("play") {
+            dimension = "store"
+            buildConfigField("boolean", "PLAY", "true")
+        }
+    }
+
     buildTypes {
         release {
             signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")

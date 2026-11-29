@@ -72,6 +72,7 @@ import com.chalaiden.app.ui.SetupScreen
 import com.chalaiden.app.ui.MethodGuideScreen
 import com.chalaiden.app.ui.AboutScreen
 import com.chalaiden.app.ui.UpdateSheet
+import com.chalaiden.app.ui.A11yDisclosureHost
 import com.chalaiden.app.ui.OneTapOfferSheet
 import com.chalaiden.app.ui.ShareSheet
 import com.chalaiden.app.share.ShareApp
@@ -187,7 +188,8 @@ class MainActivity : FragmentActivity() {
         // "Hold to pay" is pressed on the cover, but only a foreground activity can dial *247#.
         UssdSession.starter = { flow -> drive(flow) }
         // Shizuku hands over its binder a moment after launch, and loses it when it stops: re-check then.
-        stopWatchingShizuku = ShizukuAccess.watch { checkSetup() }
+        // The Play build has no Shizuku way (see the play flavour in app/build.gradle.kts).
+        if (!BuildConfig.PLAY) stopWatchingShizuku = ShizukuAccess.watch { checkSetup() }
         // The accessibility service connects a moment after it is switched on, and may be switched off any time.
         lifecycleScope.launch { ChalaidenAccessibility.running.drop(1).collect { checkSetup() } }
         handle(intent)
@@ -218,8 +220,8 @@ class MainActivity : FragmentActivity() {
         super.onResume()
         GuideSession.setAppVisible(true)
         checkSetup()
-        // Asks GitHub at most every few hours; offline it fails quietly.
-        lifecycleScope.launch { Updates.check(this@MainActivity) }
+        // Asks GitHub at most every few hours; offline it fails quietly. Google Play updates its own build.
+        if (!BuildConfig.PLAY) lifecycleScope.launch { Updates.check(this@MainActivity) }
         lifecycleScope.launch { Charges.refresh(this@MainActivity) }
     }
 
@@ -270,10 +272,12 @@ class MainActivity : FragmentActivity() {
         lifecycleScope.launch {
             val (root, shizuku) = withContext(Dispatchers.IO) {
                 val mode = debugMode
-                val root = mode == null && Privilege.ensureSetup(this@MainActivity, Backend.Root)
+                // Never asked for on the Play build: Google Play doesn't allow root or shell helpers driving
+                // another app, so that build only has the accessibility service and Guided mode.
+                val root = !BuildConfig.PLAY && mode == null && Privilege.ensureSetup(this@MainActivity, Backend.Root)
                 // Checked every time, even with root: Setup offers each way that works, and Shizuku stops at
                 // each reboot and may be started again at any point.
-                val shizuku = mode != "guided" && ShizukuAccess.isReady(this@MainActivity) &&
+                val shizuku = !BuildConfig.PLAY && mode != "guided" && ShizukuAccess.isReady(this@MainActivity) &&
                     Privilege.ensureSetup(this@MainActivity, Backend.Shizuku)
                 root to shizuku
             }
@@ -598,6 +602,14 @@ class MainActivity : FragmentActivity() {
         }
     }
 
+    /** Share Chalaiden on the Play build: its Play Store link, to whichever app the user picks. */
+    private fun shareLink() {
+        val send = Intent(Intent.ACTION_SEND)
+            .setType("text/plain")
+            .putExtra(Intent.EXTRA_TEXT, "Chalaiden pays with bKash without opening the bKash app: https://play.google.com/store/apps/details?id=$packageName")
+        runCatching { startActivity(Intent.createChooser(send, "Share Chalaiden")) }
+    }
+
     private fun drive(flow: UssdFlow) {
         // Driver sweeps leftover dialogs and drives the menu; the activity dials, because the
         // USSD dialog only launches from a foreground app (OxygenOS blocks it otherwise).
@@ -688,6 +700,8 @@ class MainActivity : FragmentActivity() {
             },
             label = "screens",
         ) { screen -> saved.SaveableStateProvider(screen.toString()) { ScreenContent(screen) } }
+        // Before Settings › Accessibility, from Setup or its guide (Google Play's prominent disclosure).
+        A11yDisclosureHost()
     }
 
     @Composable
@@ -739,7 +753,8 @@ class MainActivity : FragmentActivity() {
                 onSetup = { push(Screen.Setup(then = null)) },
                 onRedoSetup = { push(Screen.Setup(then = null, fromStart = true)) },
                 onOneTap = { push(Screen.OneTap()) },
-                onShare = { sharing = true },
+                // A Play install comes in parts that can't be sent as one file: that build shares its store link.
+                onShare = { if (BuildConfig.PLAY) shareLink() else sharing = true },
                 onAbout = { push(Screen.About) },
                 onUpdates = { push(Screen.Updates) },
                 updateAvailable = release != null,
