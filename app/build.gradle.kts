@@ -20,8 +20,39 @@ android {
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
     }
 
+    // Releases are signed with Chalaiden's own key. CI restores it from the "release" environment's
+    // secrets (see .github/workflows/release.yml); a local release build without it is signed with the
+    // debug key instead, so it still installs over a debug build for testing.
+    signingConfigs {
+        val store = System.getenv("SIGNING_KEYSTORE")?.takeIf { it.isNotBlank() }
+        if (store != null) create("release") {
+            storeFile = file(store)
+            storeType = "PKCS12"
+            storePassword = System.getenv("SIGNING_PASSWORD")
+            keyAlias = "chalaiden"
+            keyPassword = System.getenv("SIGNING_PASSWORD")
+        }
+    }
+
+    // Two builds of the same app. github: the one on GitHub Releases, with every way to answer bKash (root and
+    // Shizuku too), its own update check and Share Chalaiden as an APK. play: for Google Play, which updates it
+    // and doesn't allow root or shell helpers driving another app, so those ways, the update check and the
+    // APK share are left out (see docs/play-store.md).
+    flavorDimensions += "store"
+    productFlavors {
+        create("github") {
+            dimension = "store"
+            buildConfigField("boolean", "PLAY", "false")
+        }
+        create("play") {
+            dimension = "store"
+            buildConfigField("boolean", "PLAY", "true")
+        }
+    }
+
     buildTypes {
         release {
+            signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
@@ -49,6 +80,11 @@ dependencies {
     implementation("androidx.core:core-ktx:1.16.0")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.9.1")
     implementation("androidx.savedstate:savedstate-ktx:1.3.0")
+
+    // One Tap: the PIN is kept encrypted with a key that only a fingerprint unlocks. BiometricPrompt needs
+    // a FragmentActivity; the explicit fragment keeps it in step with activity-compose.
+    implementation("androidx.biometric:biometric:1.1.0")
+    implementation("androidx.fragment:fragment-ktx:1.8.6")
 
     val camerax = "1.4.2"
     implementation("androidx.camera:camera-core:$camerax")

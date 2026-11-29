@@ -1,5 +1,6 @@
 package com.chalaiden.app.ui
 
+import com.chalaiden.app.BuildConfig
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.text.PlaceholderVerticalAlign
 import androidx.compose.ui.text.Placeholder
@@ -47,7 +48,12 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -87,6 +93,7 @@ import com.chalaiden.app.ui.components.capScale
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.heightIn
@@ -112,7 +119,12 @@ fun HomeScreen(
     onSend: () -> Unit,
     onCashOut: () -> Unit,
     onBalance: () -> Unit,
+    /** The "Finish setup" callout: straight to the step that's missing. */
     onSetup: () -> Unit,
+    /** Setup in the menu: the steps again from the first. */
+    onRedoSetup: () -> Unit = onSetup,
+    onOneTap: () -> Unit = {},
+    onShare: () -> Unit = {},
     onAbout: () -> Unit = {},
     onUpdates: () -> Unit = {},
     /** A newer version is on GitHub: Updates in the menu gets a dot. */
@@ -131,8 +143,19 @@ fun HomeScreen(
     Box(Modifier.fillMaxSize().background(t.bg).systemBarsPadding()) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
             Column {
-                Box(Modifier.fillMaxWidth().height(48.dp).padding(horizontal = 20.dp)) {
-                    HomeMenu(onSetup, onAbout, onUpdates, updateAvailable, Modifier.align(Alignment.CenterEnd).offset(x = 12.dp))
+                // The logo heads the screen on the left, across from the menu, rather than in the hero,
+                // so the hero starts higher.
+                Row(
+                    Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 20.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Image(
+                        painterResource(R.drawable.logo_mark),
+                        contentDescription = "Chalaiden",
+                        modifier = Modifier.padding(start = 6.dp).height(28.dp).aspectRatio(42f / 36f).semantics { heading() },
+                    )
+                    Spacer(Modifier.weight(1f))
+                    HomeMenu(onRedoSetup, onOneTap, onShare, onAbout, onUpdates, updateAvailable, Modifier.offset(x = 12.dp))
                 }
                 // The brand comes in more than one design; a swipe left or right changes it. Edge to edge, so a
                 // design slides off the screen rather than into the margin.
@@ -154,7 +177,7 @@ fun HomeScreen(
                     if (keyboardOff) {
                         // A session was cut off before it could switch the keyboards back on, and no root or Shizuku
                         // is here to do it now; the user can, in Settings.
-                        Callout(t.error, "Your keyboard is off", "Turn it back on in Settings, or start Shizuku and reopen Chalaiden", onFixKeyboard)
+                        Callout(t.error, "Your keyboard is off", if (BuildConfig.PLAY) "Turn it back on in Settings" else "Turn it back on in Settings, or start Shizuku and reopen Chalaiden", onFixKeyboard)
                     }
                     if (!setupDone) Callout(t.accent, "Finish setup", "So Chalaiden can answer bKash for you", onSetup)
                 }
@@ -260,48 +283,62 @@ private fun ChatDesign(active: Boolean) {
         typing = false
         reply.animateTo(1f, Bounce)
     }
-    Column(Modifier.fillMaxWidth()) {
-        Image(
-            painterResource(R.drawable.logo_mark),
-            contentDescription = "Chalaiden",
-            modifier = Modifier.height(40.dp).aspectRatio(42f / 36f).semantics { heading() },
-        )
-        Spacer(Modifier.height(20.dp))
-        // Every bubble is laid out from the start, so nothing shifts as they arrive.
-        Column(Modifier.fillMaxWidth().semantics(mergeDescendants = true) { }, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Asked("bKash e taka pathabo, data nai, app o nai…", RoundedCornerShape(20.dp, 20.dp, 20.dp, 6.dp)) { first.value }
-            Asked("ki korbo?", RoundedCornerShape(6.dp, 20.dp, 20.dp, 20.dp)) { second.value }
-            Spacer(Modifier.height(6.dp))
-            Row(Modifier.align(Alignment.End), verticalAlignment = Alignment.Bottom) {
-                Box(contentAlignment = Alignment.BottomEnd) {
-                    // One line always: in a narrow window (a floating window, a small phone at a large
-                    // display size) the text steps down to fit rather than being cut off mid-word.
-                    BasicText(
-                        "chalaiden.",
-                        style = Type.display.copy(
-                            fontWeight = FontWeight.Bold, fontSize = 32.sp.capScale(), lineHeight = 40.sp.capScale(),
-                            letterSpacing = (-1.0).sp, color = t.onAccent,
-                        ),
-                        maxLines = 1,
-                        softWrap = false,
-                        autoSize = TextAutoSize.StepBased(minFontSize = 16.sp, maxFontSize = 32.sp.capScale(), stepSize = 1.sp),
-                        modifier = Modifier
-                            .arriving({ reply.value }, TransformOrigin(1f, 1f))
-                            .clip(RoundedCornerShape(26.dp, 26.dp, 6.dp, 26.dp))
-                            .background(t.accent)
-                            .padding(horizontal = 20.dp, vertical = 10.dp),
-                    )
-                    if (typing) TypingDots()
+    // As tall as the big wordmark design, the room going above the bubbles, so swiping between the
+    // two doesn't move the SIM row and the actions under them.
+    val measurer = rememberTextMeasurer()
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val wordmark = with(LocalDensity.current) {
+            val fixed = Density(density, fontScale = 1f)
+            measurer.measure("chalai\nden", bigTypeStyle(maxWidth), softWrap = false, density = fixed).size.height.toDp()
+        }
+        Column(Modifier.fillMaxWidth().heightIn(min = wordmark), verticalArrangement = Arrangement.Bottom) {
+            // Every bubble is laid out from the start, so nothing shifts as they arrive.
+            Column(Modifier.fillMaxWidth().semantics(mergeDescendants = true) { }, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Asked("bKash e taka pathabo, data nai, app o nai…", RoundedCornerShape(20.dp, 20.dp, 20.dp, 6.dp)) { first.value }
+                Asked("ki korbo?", RoundedCornerShape(6.dp, 20.dp, 20.dp, 20.dp)) { second.value }
+                Spacer(Modifier.height(6.dp))
+                Row(Modifier.align(Alignment.End), verticalAlignment = Alignment.Bottom) {
+                    Box(contentAlignment = Alignment.BottomEnd) {
+                        // One line always: in a narrow window (a floating window, a small phone at a large
+                        // display size) the text steps down to fit rather than being cut off mid-word.
+                        BasicText(
+                            "chalaiden.",
+                            style = Type.display.copy(
+                                fontWeight = FontWeight.Bold, fontSize = 32.sp.capScale(), lineHeight = 40.sp.capScale(),
+                                letterSpacing = (-1.0).sp, color = t.onAccent,
+                            ),
+                            maxLines = 1,
+                            softWrap = false,
+                            autoSize = TextAutoSize.StepBased(minFontSize = 16.sp, maxFontSize = 32.sp.capScale(), stepSize = 1.sp),
+                            modifier = Modifier
+                                .arriving({ reply.value }, TransformOrigin(1f, 1f))
+                                .clip(RoundedCornerShape(26.dp, 26.dp, 6.dp, 26.dp))
+                                .background(t.accent)
+                                .padding(horizontal = 20.dp, vertical = 10.dp),
+                        )
+                        if (typing) TypingDots()
+                    }
                 }
+                Text(
+                    clockNow(),
+                    style = Type.label.copy(fontSize = 12.sp),
+                    color = t.inkSoft,
+                    modifier = Modifier.align(Alignment.End).padding(end = 4.dp).graphicsLayer { alpha = reply.value.coerceIn(0f, 1f) },
+                )
             }
-            Text(
-                clockNow(),
-                style = Type.label.copy(fontSize = 12.sp),
-                color = t.inkSoft,
-                modifier = Modifier.align(Alignment.End).padding(end = 4.dp).graphicsLayer { alpha = reply.value.coerceIn(0f, 1f) },
-            )
         }
     }
+}
+
+/** The big wordmark's type, filling [width]. The chat design measures it too, to stand as tall. */
+private fun bigTypeSize(width: Dp) = (width.value * 0.335f).sp
+
+private fun bigTypeStyle(width: Dp): TextStyle {
+    val size = bigTypeSize(width)
+    return Type.wordmark.copy(
+        fontWeight = FontWeight.ExtraBold, fontSize = size, lineHeight = size * 0.86f, letterSpacing = (-0.075).em,
+        lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.Both),
+    )
 }
 
 /**
@@ -317,20 +354,11 @@ private fun BigTypeDesign(active: Boolean) {
         drop.animateTo(1f, spring(dampingRatio = 0.35f, stiffness = 380f))
     }
     Column(Modifier.fillMaxWidth()) {
-        Image(
-            painterResource(R.drawable.logo_mark),
-            contentDescription = null,
-            modifier = Modifier.height(40.dp).aspectRatio(42f / 36f),
-        )
-        Spacer(Modifier.height(16.dp))
-        // Part of the picture, like the logo: it fills the width at any text size.
+        // Part of the picture: it fills the width at any text size.
         FixedTextScale {
             BoxWithConstraints(Modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = "Chalaiden"; heading() }) {
-                val size = (maxWidth.value * 0.335f).sp
-                val style = Type.wordmark.copy(
-                    fontWeight = FontWeight.ExtraBold, fontSize = size, lineHeight = size * 0.86f, letterSpacing = (-0.075).em,
-                    lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.Both),
-                )
+                val size = bigTypeSize(maxWidth)
+                val style = bigTypeStyle(maxWidth)
                 // One text, so the two lines share one tight leading; the dot rides on the baseline after "den".
                 Text(
                     buildAnnotatedString {
@@ -482,11 +510,32 @@ private fun carrierOf(sim: Sim): String? = sim.carrier.takeIf { it.isNotBlank() 
 
 private fun simName(sim: Sim) = listOfNotNull("SIM ${sim.slot + 1}", carrierOf(sim)).joinToString(", ")
 
-/** The ⋮ button in Home's top-right corner and its menu: Setup (always one tap away from here), Updates and About. */
+/**
+ * The ⋮ button in Home's top-right corner and its menu, the most used first: One Tap (which the offer and the
+ * PIN step point to), Share, Updates, then Setup and About, which most people open once.
+ */
 @Composable
-private fun HomeMenu(onSetup: () -> Unit, onAbout: () -> Unit, onUpdates: () -> Unit, updateAvailable: Boolean, modifier: Modifier = Modifier) {
+private fun HomeMenu(
+    onSetup: () -> Unit,
+    onOneTap: () -> Unit,
+    onShare: () -> Unit,
+    onAbout: () -> Unit,
+    onUpdates: () -> Unit,
+    updateAvailable: Boolean,
+    modifier: Modifier = Modifier,
+) {
     val t = tokens
     var open by remember { mutableStateOf(false) }
+    @Composable
+    fun Item(label: String, icon: ImageVector, onClick: () -> Unit, trailing: (@Composable () -> Unit)? = null) = DropdownMenuItem(
+        text = { Text(label, style = Type.body, color = t.ink) },
+        // In the text's colour and close to its size: grey icons read as switched off.
+        leadingIcon = { Icon(icon, contentDescription = null, tint = t.ink, modifier = Modifier.size(22.dp)) },
+        trailingIcon = trailing,
+        onClick = { open = false; onClick() },
+        modifier = Modifier.widthIn(min = 220.dp).heightIn(min = 48.dp),
+        contentPadding = PaddingValues(horizontal = 16.dp),
+    )
     Box(modifier) {
         Box(
             Modifier.size(48.dp).clip(CircleShape).clickable(role = Role.Button, onClickLabel = "Menu") { open = true },
@@ -503,24 +552,19 @@ private fun HomeMenu(onSetup: () -> Unit, onAbout: () -> Unit, onUpdates: () -> 
             border = if (t.isDark) BorderStroke(1.dp, t.line) else null,
             offset = DpOffset((-8).dp, 0.dp),
         ) {
-            DropdownMenuItem(
-                text = { Text("Change method", style = Type.body, color = t.ink) },
-                onClick = { open = false; onSetup() },
-                modifier = Modifier.widthIn(min = 220.dp).heightIn(min = 48.dp),
-            )
-            DropdownMenuItem(
-                text = { Text("Updates", style = Type.body, color = t.ink) },
-                trailingIcon = if (updateAvailable) {
+            Item("One Tap", AppIcons.Fingerprint, onOneTap)
+            Item("Share Chalaiden", AppIcons.Share, onShare)
+            // Google Play updates its own build.
+            if (!BuildConfig.PLAY) Item(
+                "Updates",
+                AppIcons.Download,
+                onUpdates,
+                trailing = if (updateAvailable) {
                     { Box(Modifier.size(8.dp).clip(CircleShape).background(t.accent)) }
                 } else null,
-                onClick = { open = false; onUpdates() },
-                modifier = Modifier.widthIn(min = 220.dp).heightIn(min = 48.dp),
             )
-            DropdownMenuItem(
-                text = { Text("About", style = Type.body, color = t.ink) },
-                onClick = { open = false; onAbout() },
-                modifier = Modifier.widthIn(min = 220.dp).heightIn(min = 48.dp),
-            )
+            Item("Setup", AppIcons.Switches, onSetup)
+            Item("About", AppIcons.Info, onAbout)
         }
     }
 }

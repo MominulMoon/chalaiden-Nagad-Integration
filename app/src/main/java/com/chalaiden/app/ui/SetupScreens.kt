@@ -1,5 +1,7 @@
 package com.chalaiden.app.ui
 
+import com.chalaiden.app.BuildConfig
+import com.chalaiden.app.ui.components.BackButton
 import com.chalaiden.app.ui.components.FixedTextScale
 import com.chalaiden.app.ui.theme.Anek
 import androidx.compose.ui.text.font.FontWeight
@@ -108,6 +110,8 @@ private const val STEPS = 3
 @Composable
 fun SetupScreen(
     prefs: Prefs,
+    /** Opened from the menu: the steps from the first, even when they're all done. */
+    fromStart: Boolean = false,
     rootOk: Boolean,
     shizukuOk: Boolean,
     /** Chalaiden's accessibility service is on (the Accessibility method). */
@@ -145,7 +149,7 @@ fun SetupScreen(
     } == true
 
     val pager = rememberPagerState(initialPage = when {
-        !phoneOk -> PHONE
+        fromStart || !phoneOk -> PHONE
         simId == null -> SIM
         else -> WAY
     }) { STEPS }
@@ -244,11 +248,11 @@ fun SetupScreen(
                 Method.Accessibility -> {
                     primary = when {
                         inUse == Method.Accessibility -> "Finish" to finish
-                        a11yOk -> "Use this" to { onChoose(Method.Accessibility) }
+                        a11yOk -> "Use Automatic" to { onChoose(Method.Accessibility) }
                         // Chosen now, so it's in use as soon as the switch is on.
                         else -> "Turn on in Settings" to {
                             onChoose(Method.Accessibility)
-                            ChalaidenAccessibility.openSettings(context)
+                            A11yConsent.openSettings(context)
                         }
                     }
                     secondary = "Advanced options" to { advanced = true }
@@ -266,7 +270,7 @@ fun SetupScreen(
                     // The keyboard types the replies and the card shows the step; either one is enough to go.
                     val finishAnyway = "Finish without it" to finish
                     when {
-                        inUse != Method.Guided -> primary = "Use guided mode" to { onChoose(Method.Guided) }
+                        inUse != Method.Guided -> primary = "Use Guided mode" to { onChoose(Method.Guided) }
                         !keyboardOn -> {
                             primary = "Turn on Chalaiden keyboard" to { ChalaidenKeyboard.openSettings(context) }
                             secondary = if (canFloat) finishAnyway else "Show me how" to { onGuide(Method.Guided) }
@@ -304,14 +308,8 @@ fun SetupScreen(
 /** Back, on its own: the pages say what they're for, so there's no step count. */
 @Composable
 private fun SetupHeader(onBack: () -> Unit) {
-    val t = tokens
-    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(
-            Modifier.size(48.dp).clip(CircleShape).background(t.raised).clickable(role = Role.Button, onClickLabel = "Back", onClick = onBack),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(AppIcons.Back, contentDescription = "Back", tint = t.ink, modifier = Modifier.size(22.dp))
-        }
+    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        BackButton(onBack)
     }
 }
 
@@ -388,13 +386,13 @@ private fun AutomaticStep(a11yOk: Boolean, inUse: Method?, onHelp: () -> Unit) {
     if (a11yOk) {
         AllSet(
             if (inUse == Method.Accessibility) "Chalaiden answers bKash for you on this phone. You only type your PIN."
-            else "Automatic is on. Tap Use this to switch to it from the way you use now.",
+            else "Automatic is ready. Tap Use Automatic to switch to it.",
         )
         return
     }
     StepHeading(
         "Let Chalaiden answer bKash for you",
-        "Chalaiden goes through bKash's menu behind its own screen. You only type your PIN.",
+        "Chalaiden handles bKash's *247# menu for you. You only type your PIN.",
     )
     AccessibilityArt()
     Spacer(Modifier.height(20.dp))
@@ -421,7 +419,11 @@ private fun WayStep(
     keyboardOn: Boolean,
     canFloat: Boolean,
 ) {
-    StepHeading("Advanced options", "Other ways to answer bKash, for phones where Automatic doesn't work. Any one is enough.")
+    StepHeading(
+        "Advanced options",
+        if (BuildConfig.PLAY) "Another way to answer bKash, for phones where Automatic doesn't work."
+        else "Other ways to answer bKash, for phones where Automatic doesn't work. Any one is enough.",
+    )
     Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         WayRow(
             icon = { GuidedBadge() },
@@ -437,18 +439,19 @@ private fun WayStep(
             },
             selected = choice == Method.Guided,
         ) { onPick(Method.Guided) }
-        WayRow(
+        // Google Play doesn't allow root or shell helpers driving another app: its build lists Guided mode only.
+        if (!BuildConfig.PLAY) WayRow(
             icon = { AppTile(R.drawable.shizuku_icon, 40) },
             title = "Shizuku",
             tag = "No root needed",
             detail = shizukuBody(shizuku, shizukuOk),
             selected = choice == Method.Shizuku,
         ) { onPick(Method.Shizuku) }
-        WayRow(
+        if (!BuildConfig.PLAY) WayRow(
             icon = { RootTrio() },
             title = "Root",
             tag = "Rooted phones",
-            detail = if (rootOk) "Root allows Chalaiden. It answers bKash for you, behind its own screen."
+            detail = if (rootOk) "Root is allowed. Chalaiden handles bKash's menu for you."
             else "Chalaiden answers bKash for you. Allow it in your root manager when it asks.",
             selected = choice == Method.Root,
         ) { onPick(Method.Root) }
@@ -561,7 +564,7 @@ private fun Tick(size: Int, fill: Color = tokens.accent, mark: Color = tokens.on
 }
 
 private fun shizukuBody(status: ShizukuAccess.Status, works: Boolean) = if (works) {
-    "Shizuku is running and allows Chalaiden. It answers bKash for you, behind its own screen."
+    "Shizuku is running and Chalaiden is allowed. It handles bKash's menu for you."
 } else when (status) {
     ShizukuAccess.Status.NotInstalled -> "A free app on Google Play that gives Chalaiden the same access as root, so it answers bKash for you. " +
         "It starts over Wireless Debugging, no computer needed on Android 11 and later."
@@ -569,8 +572,8 @@ private fun shizukuBody(status: ShizukuAccess.Status, works: Boolean) = if (work
         "It has to be started again after each restart of the phone."
     ShizukuAccess.Status.Outdated -> "This Shizuku is too old. Update it to version 11 or later."
     ShizukuAccess.Status.NeedsPermission -> "Shizuku is running. Allow Chalaiden when Shizuku asks."
-    ShizukuAccess.Status.Denied -> "Shizuku was told not to allow Chalaiden. Allow it in Shizuku's list of apps."
-    ShizukuAccess.Status.Ready -> "Shizuku allows Chalaiden, but its shell didn't start. Try again."
+    ShizukuAccess.Status.Denied -> "Chalaiden isn't allowed in Shizuku yet. Open Shizuku and turn on access for it."
+    ShizukuAccess.Status.Ready -> "Shizuku is connected, but couldn't start properly. Try again."
 }
 
 private fun shizukuAction(status: ShizukuAccess.Status) = when (status) {

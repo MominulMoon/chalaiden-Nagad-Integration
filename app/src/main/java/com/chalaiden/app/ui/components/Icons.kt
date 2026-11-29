@@ -52,6 +52,20 @@ object AppIcons {
         for (y in listOf(6f, 12f, 18f)) for (x in listOf(6.5f, 12f, 17.5f)) { moveTo(x, y); lineTo(x + 0.01f, y) }
     }
 
+    /** A fingerprint, for One Tap. Paths from Lucide (ISC licence). */
+    val Fingerprint = svg(
+        "fingerprint",
+        "M12 10a2 2 0 0 0-2 2c0 1.02-.1 2.51-.26 4",
+        "M14 13.12c0 2.38 0 6.38-1 8.88",
+        "M17.29 21.02c.12-.6.43-2.3.5-3.02",
+        "M2 12a10 10 0 0 1 18-6",
+        "M2 16h.01",
+        "M21.8 16c.2-2 .131-5.354 0-6",
+        "M5 19.5C5.5 18 6 15 6 12a6 6 0 0 1 .34-2",
+        "M8.65 22c.21-.66.45-1.32.57-2",
+        "M9 6.8a6 6 0 0 1 9 5.2v2",
+    )
+
     val Send = stroke("send") { moveTo(7f, 17f); lineTo(17f, 7f); moveTo(9f, 7f); lineTo(17f, 7f); lineTo(17f, 15f) }
 
     /** The taka sign (৳), traced from Noto Sans Bengali: check balance. */
@@ -61,13 +75,12 @@ object AppIcons {
         "M6.8 9.7H17",
     )
 
-    /** A banknote dropping into an open hand: cash handed over by an agent. */
+    /** Two banknotes, one behind the other: plain cash, from an agent. */
     val CashOut = svg(
         "cash-out",
-        "M7 3.5h11a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2z",
-        "M11.1 7.5a1.4 1.4 0 1 0 2.8 0a1.4 1.4 0 1 0-2.8 0",
-        "M2.5 14.5h3l4.25 1.5H13a1.6 1.6 0 0 1 0 3.2H9.5",
-        "M13.3 18.4l4.7-2.6a1.6 1.6 0 0 1 2 2.4l-5.8 3.3H2.5",
+        "M4.5 8.5h12a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-12a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2z",
+        "M9 14a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0-3 0",
+        "M6 5.5h13.5a2 2 0 0 1 2 2V15",
     )
 
     /** A SIM card: rounded, clipped corner, chip. */
@@ -114,6 +127,25 @@ object AppIcons {
         "M5 8.5c2.3 0.7 4.6 1 7 1s4.7-0.3 7-1",
         "M12 9.5v4.5l-3 6.5M12 14l3 6.5",
     )
+
+    /** Three linked dots: share Chalaiden with another phone. Paths from Lucide (ISC licence). */
+    val Share = svg(
+        "share",
+        "M18 2.5a2.75 2.75 0 1 1 0 5.5a2.75 2.75 0 1 1 0-5.5z",
+        "M6 9.25a2.75 2.75 0 1 1 0 5.5a2.75 2.75 0 1 1 0-5.5z",
+        "M18 16a2.75 2.75 0 1 1 0 5.5a2.75 2.75 0 1 1 0-5.5z",
+        "M8.4 13.4l7.2 4.2",
+        "M15.6 6.4l-7.2 4.2",
+    )
+
+    /** Two switches: Setup, where the way Chalaiden answers bKash is set. Paths from Lucide (ISC licence). */
+    val Switches = svg("switches", "M20 7h-9", "M14 17H5", "M17 14a3 3 0 1 1 0 6a3 3 0 1 1 0-6z", "M7 4a3 3 0 1 1 0 6a3 3 0 1 1 0-6z")
+
+    /** An arrow into a tray: Updates. Paths from Lucide (ISC licence). */
+    val Download = svg("download", "M12 15V3.5", "M20.5 15v4a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2v-4", "M7 10l5 5l5-5")
+
+    /** An "i" in a circle: About. */
+    val Info = svg("info", "M12 3.5a8.5 8.5 0 1 1 0 17a8.5 8.5 0 1 1 0-17z", "M12 16v-4.5", "M12 8h.01")
 
     /** Three dots, for a menu. Filled: thin strokes read as rings at this size. */
     val More = ImageVector.Builder("more", 24.dp, 24.dp, 24f, 24f).apply {

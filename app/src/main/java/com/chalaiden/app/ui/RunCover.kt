@@ -1,5 +1,8 @@
 package com.chalaiden.app.ui
 
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.MutableStateFlow
 import android.content.Context
 import android.graphics.PixelFormat
 import android.graphics.Rect
@@ -41,6 +44,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import com.chalaiden.app.onetap.OneTap
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.MainScope
@@ -68,6 +72,10 @@ object RunCover {
 
     /** Drives the fade; the window is added before it fades in and removed after it fades out. */
     private val shown = mutableStateOf(false)
+
+    /** The cover's window is on screen (fading counts). The fingerprint sheet waits for it to go. */
+    private val _onScreen = MutableStateFlow(false)
+    val onScreen: StateFlow<Boolean> = _onScreen.asStateFlow()
     private var removal: Job? = null
     private const val FADE_MILLIS = 220
 
@@ -79,8 +87,13 @@ object RunCover {
         val scope = MainScope()
         scope.launch {
             // Up for the session, and after it until the phone's last dialog has actually closed.
-            combine(UssdSession.current, UssdDriver.dialogUp) { snap, dialogUp ->
-                (snap != null && snap.state !is RunState.Finished) || dialogUp
+            // Down while One Tap's fingerprint sheet is up: this layer sits above it and would hide it. Only
+            // before anything is dialled: once bKash's menu is up, the cover comes back whatever One Tap says.
+            combine(UssdSession.current, UssdDriver.dialogUp, OneTap.prompting, StepReplay.shown) { snap, dialogUp, prompting, replayed ->
+                val sheet = prompting && snap?.state == RunState.Ready && !dialogUp
+                // A payment that went through stays covered until its step list has finished ticking off.
+                val live = snap != null && (snap.state !is RunState.Finished || !StepReplay.caughtUp(snap, replayed))
+                (live || dialogUp) && !sheet
             }
                 .distinctUntilChanged()
                 .collectLatest { running ->
@@ -166,7 +179,7 @@ object RunCover {
             }
         }
         runCatching { wm.addView(v, params) }
-            .onSuccess { view = v; owner = o; host = wm }
+            .onSuccess { view = v; owner = o; host = wm; _onScreen.value = true }
             .onFailure { o.stop() }
     }
 
@@ -180,6 +193,7 @@ object RunCover {
             view = null
             owner = null
             host = null
+            _onScreen.value = false
         }
     }
 

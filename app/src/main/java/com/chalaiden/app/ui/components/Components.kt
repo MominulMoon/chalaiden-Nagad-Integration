@@ -1,5 +1,6 @@
 package com.chalaiden.app.ui.components
 
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.composed
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -77,6 +78,18 @@ import androidx.compose.ui.layout.Layout
 import com.chalaiden.app.ui.theme.Type
 import com.chalaiden.app.ui.theme.tokens
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.LiveRegionMode
+import android.view.HapticFeedbackConstants
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.ui.layout.layout
+import androidx.compose.animation.core.keyframes
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.platform.LocalView
 
 /** Bangladeshi mobile number grouping used on merchant cards: 017 4560 6306. */
 val PhoneGroups = listOf(3, 4, 4)
@@ -84,7 +97,7 @@ val PhoneGroups = listOf(3, 4, 4)
 /**
  * A phone number on one rail: equal cells in 3-4-4 groups with a faint tick between groups
  * (a quiet nod to the boxed digits on merchant cards). Empty cells show a dot; with [cursor]
- * the next cell gets a marigold caret. [compact] drops the container for headers and summaries.
+ * the next cell gets a blinking caret. [compact] drops the container for headers and summaries.
  */
 @Composable
 fun NumberRail(
@@ -124,7 +137,7 @@ fun NumberRail(
                         Box(Modifier.width(cellWidth).height(cellHeight), contentAlignment = Alignment.Center) {
                             when {
                                 ch != null -> Text(ch.toString(), style = Type.digit.copy(fontSize = fontSize), color = t.ink, maxLines = 1, softWrap = false)
-                                caret -> Box(Modifier.width(2.dp).height(font * 0.85f).clip(RoundedCornerShape(1.dp)).background(t.accent))
+                                caret -> BlinkingCaret(font * 0.85f)
                                 else -> Box(Modifier.size(5.dp).clip(CircleShape).background(t.line))
                             }
                         }
@@ -223,7 +236,14 @@ fun Chip(icon: ImageVector, label: String, onClick: () -> Unit) {
  * to 40dp to fit, sitting at the bottom of that space; otherwise they are [keyHeight] tall.
  */
 @Composable
-fun Keypad(onKey: (Char) -> Unit, onBackspace: () -> Unit, modifier: Modifier = Modifier, keyHeight: Dp? = null) {
+fun Keypad(
+    onKey: (Char) -> Unit,
+    onBackspace: () -> Unit,
+    modifier: Modifier = Modifier,
+    keyHeight: Dp? = null,
+    /** With One Tap: the empty key left of 0 becomes a fingerprint key, as on a phone's lock screen. */
+    onFingerprint: (() -> Unit)? = null,
+) {
     val haptics = LocalHapticFeedback.current
     val tap = { c: Char -> haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove); onKey(c) }
     BoxWithConstraints(modifier.fillMaxWidth(), contentAlignment = Alignment.BottomCenter) {
@@ -236,7 +256,11 @@ fun Keypad(onKey: (Char) -> Unit, onBackspace: () -> Unit, modifier: Modifier = 
                 }
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Spacer(Modifier.weight(1f))
+                if (onFingerprint != null) {
+                    Key("", Modifier.weight(1f), h, description = "Use fingerprint", icon = AppIcons.Fingerprint) { onFingerprint() }
+                } else {
+                    Spacer(Modifier.weight(1f))
+                }
                 Key("0", Modifier.weight(1f), h) { tap('0') }
                 Key("", Modifier.weight(1f), h, description = "Delete", icon = AppIcons.Backspace) { onBackspace() }
             }
@@ -289,15 +313,47 @@ private fun Key(label: String, modifier: Modifier, height: Dp, description: Stri
     }
 }
 
+/**
+ * The caret of a field typed on Chalaiden's own keypad, which has no text field to draw one: on for 500 ms,
+ * off for 500 ms, like Android's. It comes back solid whenever it is recomposed fresh, so key it on the
+ * text where it stays in place, and it holds still while the user types.
+ */
+@Composable
+fun BlinkingCaret(height: Dp, modifier: Modifier = Modifier, width: Dp = 2.dp) {
+    val t = tokens
+    val alpha by rememberInfiniteTransition(label = "caret").animateFloat(
+        initialValue = 1f,
+        targetValue = 0f,
+        animationSpec = infiniteRepeatable(keyframes {
+            durationMillis = 1000
+            1f at 0
+            1f at 499
+            0f at 500
+            0f at 1000
+        }),
+        label = "caret",
+    )
+    Box(
+        modifier.width(width).height(height)
+            .graphicsLayer { this.alpha = alpha }
+            .clip(RoundedCornerShape(width / 2)).background(t.accent),
+    )
+}
+
+/** PIN digits typed so far. The next empty dot has an accent ring, so it is clear where typing goes. */
 @Composable
 fun PinDots(filled: Int, length: Int, modifier: Modifier = Modifier) {
     val t = tokens
-    Row(modifier, horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+    Row(
+        modifier.clearAndSetSemantics { contentDescription = "$filled of $length digits entered" },
+        horizontalArrangement = Arrangement.spacedBy(20.dp),
+    ) {
         repeat(length) { i ->
+            val ring by animateColorAsState(if (i <= filled) t.accent else t.line, tween(120), label = "ring")
             Box(
                 Modifier.size(16.dp).clip(CircleShape)
                     .background(if (i < filled) t.accent else Color.Transparent)
-                    .border(2.dp, if (i < filled) t.accent else t.line, CircleShape),
+                    .border(2.dp, ring, CircleShape),
             )
         }
     }
@@ -306,6 +362,9 @@ fun PinDots(filled: Int, length: Int, modifier: Modifier = Modifier) {
 /**
  * Press and hold to confirm a payment. A plain tap is too easy to make by accident
  * for something that moves money.
+ *
+ * The thumb covers the middle of the button, so the phone also ticks as the hold fills, with a firmer
+ * buzz once it is done. A quick tap does nothing but raise a "Tap and hold" tip above the button.
  */
 @Composable
 fun HoldToConfirm(
@@ -320,9 +379,13 @@ fun HoldToConfirm(
 ) {
     val t = tokens
     val haptics = LocalHapticFeedback.current
+    val view = LocalView.current
     val progress = remember { Animatable(0f) }
     val scope = rememberCoroutineScope()
     var done by remember { mutableStateOf(false) }
+    // A tap instead of a hold shows the tip for a while; the next press, or the time running out, hides it.
+    var tip by remember { mutableStateOf(false) }
+    var tipJob by remember { mutableStateOf<Job?>(null) }
     // The gesture below outlives recompositions; it must see the button as it is now.
     val enabledNow by rememberUpdatedState(enabled)
     val confirmedNow by rememberUpdatedState(onConfirmed)
@@ -331,48 +394,108 @@ fun HoldToConfirm(
     val track by animateColorAsState(if (enabled) t.accent else t.raised, tween(180), label = "track")
     val ink by animateColorAsState(if (enabled) t.onAccent else t.inkSoft, tween(180), label = "ink")
     val sweep = lerp(t.accent, Color.Black, 0.28f)
-    Box(
+    val tipShown by animateFloatAsState(if (tip && enabled) 1f else 0f, tween(if (tip) 160 else 180, easing = PressEase), label = "tip")
+    Box(modifier.fillMaxWidth()) {
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(56.dp)
+                .clip(RoundedCornerShape(50))
+                .background(track)
+                .semantics { contentDescription = "$label. Press and hold." }
+                .pointerInput(enabled) {
+                    if (!enabled) return@pointerInput
+                    awaitEachGesture {
+                        val down = awaitFirstDown()
+                        tipJob?.cancel()
+                        tip = false
+                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        if (!done) onHoldStart()
+                        val job = scope.launch {
+                            // A light tick at each eighth of the hold: felt progress, under a thumb that hides it.
+                            var ticks = 0
+                            progress.animateTo(1f, tween(900, easing = LinearEasing)) {
+                                val now = (value * 8).toInt()
+                                if (now > ticks && now < 8) view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                                ticks = now
+                            }
+                            if (!done && enabledNow) {
+                                done = true
+                                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                confirmedNow()
+                            }
+                        }
+                        // Also runs when the button is disabled mid-hold (e.g. a PIN digit deleted with a
+                        // second finger): that restarts this gesture, and the fill must stop with it.
+                        var up: androidx.compose.ui.input.pointer.PointerInputChange? = null
+                        try {
+                            up = waitForUpOrCancellation()
+                        } finally {
+                            if (!done) {
+                                job.cancel()
+                                onHoldCancel()
+                                scope.launch { progress.animateTo(0f, tween(200)) }
+                                // Let go this soon, it was a tap: say what the button wants.
+                                if (up != null && up.uptimeMillis - down.uptimeMillis < 450) {
+                                    tip = true
+                                    tipJob = scope.launch { delay(2500); tip = false }
+                                }
+                            }
+                        }
+                    }
+                },
+            contentAlignment = Alignment.Center,
+        ) {
+            Box(Modifier.align(Alignment.CenterStart).fillMaxHeight().fillMaxWidth(progress.value).background(sweep))
+            Text(
+                if (progress.value > 0f && !done) "Keep holding…" else label,
+                style = Type.button,
+                color = ink,
+                textAlign = TextAlign.Center,
+            )
+        }
+        if (tipShown > 0f) HoldTip(appear = tipShown, Modifier.align(Alignment.TopCenter))
+    }
+}
+
+/**
+ * "Tap and hold", pointing down at the hold button after a tap. It takes no height (it hangs above its
+ * parent, over whatever is there) and no touches, so the screen doesn't move or block while it shows.
+ */
+@Composable
+private fun HoldTip(appear: Float, modifier: Modifier = Modifier) {
+    val t = tokens
+    // The arrow's lower half hangs 6dp below the bubble; this puts its point just clear of the button.
+    val gap = (-2).dp
+    Column(
         modifier
-            .fillMaxWidth()
-            .height(56.dp)
-            .clip(RoundedCornerShape(50))
-            .background(track)
-            .semantics { contentDescription = "$label. Press and hold." }
-            .pointerInput(enabled) {
-                if (!enabled) return@pointerInput
-                awaitEachGesture {
-                    awaitFirstDown()
-                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    if (!done) onHoldStart()
-                    val job = scope.launch {
-                        progress.animateTo(1f, tween(900, easing = LinearEasing))
-                        if (!done && enabledNow) {
-                            done = true
-                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                            confirmedNow()
-                        }
-                    }
-                    // Also runs when the button is disabled mid-hold (e.g. a PIN digit deleted with a
-                    // second finger): that restarts this gesture, and the fill must stop with it.
-                    try {
-                        waitForUpOrCancellation()
-                    } finally {
-                        if (!done) {
-                            job.cancel()
-                            onHoldCancel()
-                            scope.launch { progress.animateTo(0f, tween(200)) }
-                        }
-                    }
-                }
-            },
-        contentAlignment = Alignment.Center,
+            .layout { measurable, constraints ->
+                val tip = measurable.measure(constraints.copy(minWidth = 0, minHeight = 0))
+                layout(tip.width, 0) { tip.place(0, -tip.height - gap.roundToPx()) }
+            }
+            .graphicsLayer {
+                alpha = appear
+                translationY = (1f - appear) * 6.dp.toPx()
+                scaleX = 0.96f + 0.04f * appear
+                scaleY = 0.96f + 0.04f * appear
+                transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 1f)
+            }
+            .semantics { liveRegion = LiveRegionMode.Polite },
+        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Box(Modifier.align(Alignment.CenterStart).fillMaxHeight().fillMaxWidth(progress.value).background(sweep))
         Text(
-            if (progress.value > 0f && !done) "Keep holding…" else label,
-            style = Type.button,
-            color = ink,
-            textAlign = TextAlign.Center,
+            "Tap and hold",
+            style = Type.label.copy(fontWeight = FontWeight.Medium),
+            color = t.bg,
+            maxLines = 1,
+            modifier = Modifier.clip(RoundedCornerShape(12.dp)).background(t.ink)
+                .padding(horizontal = 14.dp, vertical = 9.dp),
+        )
+        // The arrow: a square turned on its corner, half tucked under the bubble.
+        Box(
+            Modifier.offset(y = (-6).dp).size(12.dp)
+                .graphicsLayer { rotationZ = 45f }
+                .background(t.ink),
         )
     }
 }
@@ -417,17 +540,24 @@ fun TextAction(label: String, modifier: Modifier = Modifier, color: Color = toke
 @Composable
 fun TopBar(title: String, onBack: () -> Unit, modifier: Modifier = Modifier) {
     val t = tokens
-    Row(modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        val press = remember { MutableInteractionSource() }
-        Box(
-            Modifier.size(48.dp).pressScale(press, 0.94f).clip(CircleShape).background(t.raised)
-                .clickable(interactionSource = press, indication = LocalIndication.current, role = Role.Button, onClickLabel = "Back", onClick = onBack),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(AppIcons.Back, contentDescription = "Back", tint = t.ink, modifier = Modifier.size(22.dp))
-        }
-        Spacer(Modifier.width(14.dp))
+    Row(modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        BackButton(onBack)
+        Spacer(Modifier.width(4.dp))
         Text(title, style = Type.title, color = t.ink)
+    }
+}
+
+/** Back, at the top left: the arrow alone, as on Android's own bars, on a full 48dp target that lights while pressed. */
+@Composable
+fun BackButton(onBack: () -> Unit, modifier: Modifier = Modifier) {
+    val t = tokens
+    val press = remember { MutableInteractionSource() }
+    Box(
+        modifier.size(48.dp).pressScale(press, 0.94f).clip(CircleShape)
+            .clickable(interactionSource = press, indication = LocalIndication.current, role = Role.Button, onClickLabel = "Back", onClick = onBack),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(AppIcons.Back, contentDescription = "Back", tint = t.ink, modifier = Modifier.size(28.dp))
     }
 }
 

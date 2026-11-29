@@ -91,7 +91,7 @@ class UssdEngine(val flow: UssdFlow, private val clock: () -> Long = System::cur
             is RunState.Working -> advance(s.stepIndex, dialog).also { if (it is Action.Reply) answered += dialog.textOrEmpty() }
             is RunState.AwaitingPin -> {
                 // A new dialog while we wait for the PIN means bKash dropped the session.
-                finish(textOf(dialog).let { Outcome.Failed(it.ifBlank { "The bKash session timed out." }, pinSent = false, fromBkash = it.isNotBlank()) })
+                finish(textOf(dialog).let { Outcome.Failed(it.ifBlank { "bKash's menu timed out." }, pinSent = false, fromBkash = it.isNotBlank()) })
                 if (dialog is Dialog.Prompt) Action.Cancel else Action.Dismiss
             }
             RunState.Confirming -> {
@@ -150,7 +150,7 @@ class UssdEngine(val flow: UssdFlow, private val clock: () -> Long = System::cur
     fun onSessionLost() {
         when (state) {
             is RunState.Working, is RunState.AwaitingPin ->
-                finish(Outcome.Failed("The bKash session ended before payment. Nothing was charged.", pinSent = false, fromBkash = false))
+                finish(Outcome.Failed("bKash's menu closed before your PIN was sent.", pinSent = false, fromBkash = false))
             RunState.Confirming ->
                 finish(Outcome.Unknown("bKash didn't reply after the PIN."))
             is RunState.Finished, RunState.Ready -> Unit
@@ -203,7 +203,9 @@ class UssdEngine(val flow: UssdFlow, private val clock: () -> Long = System::cur
             if (digits(details["to"]) != digits(want)) return mismatch(text)
         }
         flow.amount?.let { want ->
-            if (amountOf(details["amount"]) != amountOf(want)) return mismatch(text)
+            // An amount that can't be read never matches, not even a summary whose amount can't be read either.
+            val wanted = amountOf(want) ?: return mismatch(text)
+            if (amountOf(details["amount"]) != wanted) return mismatch(text)
         }
         // A fee Chalaiden can't read is shown too, rather than taken as free.
         val fee = (details["fee"] ?: details["charge"])?.takeIf { amountOf(it).let { a -> a == null || a > 0.0 } }

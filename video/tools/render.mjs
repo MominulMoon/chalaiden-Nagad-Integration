@@ -1,5 +1,5 @@
 // Renders the film frame by frame in GPU Chrome and writes PNGs.
-//   node tools/render.mjs --stills 2,6.5,10 [--sub 1]     -> out/stills/t_<time>.png
+//   node tools/render.mjs --stills 2,6.5,10 [--sub 1] [--ui] -> out/stills/t_<time>.png (+ ui_<time>.png, the screen alone)
 //   node tools/render.mjs [--from 0] [--to 1035] [--sub 6] -> out/frames/00000.png ...
 import { createServer } from 'node:http';
 import { readFile, mkdir, writeFile } from 'node:fs/promises';
@@ -47,6 +47,10 @@ if (args.stills) {
     const t0 = Date.now();
     await page.evaluate(async ([t, s]) => { await window.renderTime(t, s); await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))); }, [t, Number(sub)]);
     await stage.screenshot({ path: join(ROOT, `out/stills/t_${t.toFixed(2)}.png`) });
+    if (args.ui) { // the phone's screen texture on its own, for checking layout against the app
+      const url = await page.evaluate(() => window.uiCanvas.toDataURL('image/png'));
+      await writeFile(join(ROOT, `out/stills/ui_${t.toFixed(2)}.png`), Buffer.from(url.split(',')[1], 'base64'));
+    }
     console.log(`still ${t}s  ${Date.now() - t0}ms`);
   }
 } else {

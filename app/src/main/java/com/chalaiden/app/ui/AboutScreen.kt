@@ -58,13 +58,13 @@ fun AboutScreen(onBack: () -> Unit) {
             )
             Spacer(Modifier.height(12.dp))
             Text(
-                "Chalaiden puts its own screen in front of bKash's *247# menu and walks the menu for you, " +
-                    "then shows you bKash's answer. *247# runs over the mobile network, so it works with no data at all.",
+                "Chalaiden goes through bKash's *247# menu for you and shows you bKash's answer. " +
+                    "*247# works over your mobile signal, so you don't need any mobile data.",
                 style = Type.body, color = t.inkSoft,
             )
             Spacer(Modifier.height(24.dp))
             Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                Fact(AppIcons.Lock, "Your PIN goes only to bKash. Chalaiden never saves it.")
+                Fact(AppIcons.Lock, "Your PIN goes only to bKash. Chalaiden saves it only if you turn on One Tap, and then locked to your fingerprint.")
                 Fact(AppIcons.Scan, "A shop's number is read from its card on your phone. Nothing is uploaded.")
                 Fact(AppIcons.Alert, "Chalaiden isn't made by bKash or connected to it.")
             }

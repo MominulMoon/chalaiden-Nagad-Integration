@@ -92,7 +92,7 @@ never write the serial into a report.
 Build the debug APK. Only debug builds write `files/driver.log` and allow `run-as`.
 
 ```sh
-./gradlew -q :app:testDebugUnitTest :app:assembleDebug
+./gradlew -q :app:testGithubDebugUnitTest :app:assembleGithubDebug
 # → app/build/outputs/apk/debug/app-debug.apk
 ```
 
@@ -374,7 +374,7 @@ adb shell settings get secure default_input_method
    - `UssdEngineTest` for menu text, with the masked real text as the fixture;
    - `LookTest` for how a look is read;
    - `SteadyTest` is for the scanner, not USSD.
-5. **Build and test:** `./gradlew -q :app:testDebugUnitTest :app:assembleDebug`. Re-run the walk on the
+5. **Build and test:** `./gradlew -q :app:testGithubDebugUnitTest :app:assembleGithubDebug`. Re-run the walk on the
    phone if it's still there.
 6. **Commit** in small groups, one quirk per commit where you can. Use a message that says what the
    phone does and what Chalaiden now does, ending with the maintainer's attribution line (see

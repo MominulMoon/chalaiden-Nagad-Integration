@@ -1,9 +1,17 @@
 package com.chalaiden.app
 
+import com.chalaiden.app.ui.components.PhoneGroups
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
+import androidx.lifecycle.Lifecycle
+import android.widget.Toast
+import android.content.ComponentName
 import android.content.Intent
 import android.graphics.Bitmap
 import android.os.Bundle
-import androidx.activity.ComponentActivity
+import androidx.biometric.BiometricPrompt
+import android.os.SystemClock
+import androidx.fragment.app.FragmentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.SystemBarStyle
@@ -56,6 +64,7 @@ import com.chalaiden.app.ui.NumberScreen
 import com.chalaiden.app.ui.ResultScreen
 import com.chalaiden.app.ui.RunCover
 import com.chalaiden.app.ui.PinEntry
+import com.chalaiden.app.ui.StepReplay
 import com.chalaiden.app.ui.RunOverlay
 import com.chalaiden.app.ui.theme.tokens
 import com.chalaiden.app.ui.ScanScreen
@@ -63,8 +72,14 @@ import com.chalaiden.app.ui.SetupScreen
 import com.chalaiden.app.ui.MethodGuideScreen
 import com.chalaiden.app.ui.AboutScreen
 import com.chalaiden.app.ui.UpdateSheet
+import com.chalaiden.app.ui.A11yDisclosureHost
+import com.chalaiden.app.ui.OneTapOfferSheet
+import com.chalaiden.app.ui.ShareSheet
+import com.chalaiden.app.share.ShareApp
+import com.chalaiden.app.ui.WrongPinSheet
 import com.chalaiden.app.ui.UpdatesScreen
 import com.chalaiden.app.update.Updates
+import com.chalaiden.app.update.Charges
 import com.chalaiden.app.ui.theme.ChalaidenTheme
 import com.chalaiden.app.vendor.PhoneQuirks
 import com.chalaiden.app.ussd.Backend
@@ -82,23 +97,34 @@ import com.chalaiden.app.ussd.UssdDriver
 import com.chalaiden.app.ussd.RunState
 import com.chalaiden.app.ussd.UssdFlow
 import com.chalaiden.app.ussd.UssdSession
+import com.chalaiden.app.ui.OneTapScreen
+import com.chalaiden.app.onetap.askFingerprint
+import com.chalaiden.app.onetap.Touch
+import com.chalaiden.app.onetap.OneTap
 
 private sealed interface Screen {
     data object Home : Screen
     data class Scan(val kind: FlowKind) : Screen
     /** [groups]: how the scanned card spaced the digits, so the rail can match it; null for the usual 3-4-4. */
     data class Number(val kind: FlowKind, val number: String, val crop: Bitmap?, val groups: List<Int>? = null) : Screen
-    data class Amount(val kind: FlowKind, val number: String, val groups: List<Int>? = null) : Screen
+    data class Amount(val kind: FlowKind, val number: String, val groups: List<Int>? = null, val reference: String = "") : Screen
     data object Running : Screen
     data class Result(val flow: UssdFlow, val outcome: Outcome, val wave: Boolean = false) : Screen
-    data class Setup(val then: UssdFlow?) : Screen
+    /** [fromStart]: opened from the menu, so the steps run again from the first rather than jumping to what's missing. */
+    data class Setup(val then: UssdFlow?, val fromStart: Boolean = false) : Screen
     /** Step-by-step set-up for one way of answering bKash, opened from Setup. */
     data class MethodGuide(val method: Method) : Screen
     data object About : Screen
     data object Updates : Screen
+    /** [change]: open straight on typing a new PIN (after bKash refused the saved one). */
+    data class OneTap(val change: Boolean = false) : Screen
 }
 
-class MainActivity : ComponentActivity() {
+/** Away this long, and coming back counts as opening Chalaiden again (for One Tap's offer). */
+private const val REOPEN_AFTER_MS = 30 * 60 * 1000L
+
+// A FragmentActivity because One Tap's fingerprint sheet (androidx BiometricPrompt) is hosted by one.
+class MainActivity : FragmentActivity() {
     private val stack = mutableStateListOf<Screen>(Screen.Home)
     private val prefs by lazy { Prefs(this) }
 
@@ -153,12 +179,17 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge(SystemBarStyle.auto(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT), SystemBarStyle.auto(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT))
         RunCover.attach(this)
+        StepReplay.attach()
+        Charges.load(this)
+        OneTap.init(this)
+        if (savedInstanceState == null) prefs.opens += 1 // and in onStart, when it comes back after a while
         GuideSession.bind(this)
         GuideCover.attach(this)
         // "Hold to pay" is pressed on the cover, but only a foreground activity can dial *247#.
         UssdSession.starter = { flow -> drive(flow) }
         // Shizuku hands over its binder a moment after launch, and loses it when it stops: re-check then.
-        stopWatchingShizuku = ShizukuAccess.watch { checkSetup() }
+        // The Play build has no Shizuku way (see the play flavour in app/build.gradle.kts).
+        if (!BuildConfig.PLAY) stopWatchingShizuku = ShizukuAccess.watch { checkSetup() }
         // The accessibility service connects a moment after it is switched on, and may be switched off any time.
         lifecycleScope.launch { ChalaidenAccessibility.running.drop(1).collect { checkSetup() } }
         handle(intent)
@@ -169,12 +200,29 @@ class MainActivity : ComponentActivity() {
         setContent { ChalaidenTheme { App() } }
     }
 
+    /** When Chalaiden last went out of sight, to tell coming back to it from a trip to Settings. */
+    private var stoppedAt = 0L
+
+    override fun onStart() {
+        super.onStart()
+        // Back on Home keeps the activity on Android 12+, so reopening it from the launcher only starts it.
+        // A long absence counts as another open; a quick trip to Settings or the dialer doesn't.
+        if (stoppedAt != 0L && SystemClock.elapsedRealtime() - stoppedAt > REOPEN_AFTER_MS) prefs.opens += 1
+        stoppedAt = 0L
+    }
+
+    override fun onStop() {
+        super.onStop()
+        stoppedAt = SystemClock.elapsedRealtime()
+    }
+
     override fun onResume() {
         super.onResume()
         GuideSession.setAppVisible(true)
         checkSetup()
-        // Asks GitHub at most every few hours; offline it fails quietly.
-        lifecycleScope.launch { Updates.check(this@MainActivity) }
+        // Asks GitHub at most every few hours; offline it fails quietly. Google Play updates its own build.
+        if (!BuildConfig.PLAY) lifecycleScope.launch { Updates.check(this@MainActivity) }
+        lifecycleScope.launch { Charges.refresh(this@MainActivity) }
     }
 
     override fun onPause() {
@@ -209,6 +257,10 @@ class MainActivity : ComponentActivity() {
     override fun onDestroy() {
         stopWatchingShizuku?.invoke()
         stopWatchingShizuku = null
+        prompt?.cancel()
+        sheet?.cancelAuthentication() // its callback outlives this activity otherwise, and must not act for it
+        sheet = null
+        OneTap.prompting.value = false // a fingerprint sheet that never called back must not keep the cover down
         super.onDestroy()
     }
 
@@ -220,10 +272,12 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch {
             val (root, shizuku) = withContext(Dispatchers.IO) {
                 val mode = debugMode
-                val root = mode == null && Privilege.ensureSetup(this@MainActivity, Backend.Root)
+                // Never asked for on the Play build: Google Play doesn't allow root or shell helpers driving
+                // another app, so that build only has the accessibility service and Guided mode.
+                val root = !BuildConfig.PLAY && mode == null && Privilege.ensureSetup(this@MainActivity, Backend.Root)
                 // Checked every time, even with root: Setup offers each way that works, and Shizuku stops at
                 // each reboot and may be started again at any point.
-                val shizuku = mode != "guided" && ShizukuAccess.isReady(this@MainActivity) &&
+                val shizuku = !BuildConfig.PLAY && mode != "guided" && ShizukuAccess.isReady(this@MainActivity) &&
                     Privilege.ensureSetup(this@MainActivity, Backend.Shizuku)
                 root to shizuku
             }
@@ -346,6 +400,9 @@ class MainActivity : ComponentActivity() {
             com.chalaiden.app.ussd.UssdProbe.send(this, intent.getStringExtra("ussd_probe").orEmpty(), simId())
         }
         if (intent?.action == ACTION_SCAN && !UssdSession.isActive) {
+            // A run waiting on its PIN screen (nothing confirmed) gives way to the scan.
+            PinEntry.reset()
+            UssdSession.abandon()
             stack.clear()
             stack += listOf(Screen.Home, Screen.Scan(FlowKind.Payment))
         }
@@ -370,6 +427,10 @@ class MainActivity : ComponentActivity() {
 
     /** Nothing left to set up: automatic answering works, or the user chose guided mode. */
     private fun ready() = phoneReady() && inUse() != null
+
+    /** One Tap's one-time offer: second open or later, set up, answering bKash itself, a fingerprint on the phone. */
+    private fun offerOneTap(): Boolean = !prefs.oneTapOffered && prefs.opens >= 2 && ready() &&
+        inUse() != Method.Guided && !OneTap.saved.value && OneTap.readiness(this) == OneTap.Readiness.Ready
 
     /** A killed session left the keyboards off, and neither root nor Shizuku is here to turn them back on. */
     private fun keyboardOff(): Boolean = prefs.imeToRestore != null && !UssdSession.isActive &&
@@ -423,8 +484,130 @@ class MainActivity : ComponentActivity() {
     /** Shows the PIN screen. Nothing is dialled until "Hold to pay" is pressed (see [drive]). */
     private fun run(flow: UssdFlow) {
         PinEntry.reset()
+        runId++
+        askedFor = null
+        prompt?.cancel()
+        OneTap.usedThisRun = false
+        OneTap.pinNotice.value = null
+        OneTap.wrongPin.value = false
         UssdSession.prepare(flow)
-        push(Screen.Running)
+        // A second tap on Pay before the first screen change landed: one run screen, not two.
+        if (stack.lastOrNull() != Screen.Running) push(Screen.Running)
+    }
+
+    /** Counts runs, so a fingerprint sheet that was on its way for one run never sends a PIN into the next. */
+    private var runId = 0
+
+    /** The run One Tap's sheet has opened for by itself; it opens once per run, then only when asked. */
+    private var askedFor: Int? = null
+
+    /** The fingerprint sheet on its way (waiting for the cover to go); a key press cancels it. */
+    private var prompt: Job? = null
+
+    /** The fingerprint sheet that is up, from [payWithFingerprint]. */
+    private var sheet: BiometricPrompt? = null
+
+    /**
+     * One Tap: the phone's fingerprint sheet, naming what it's for. A match opens the saved PIN and sends
+     * it, as "Hold to pay" would; "Use PIN" leaves the PIN pad. Only before anything is dialled: then this
+     * activity is in front, and hiding the cover for the sheet shows nothing of bKash's.
+     */
+    private fun payWithFingerprint(flow: UssdFlow, settle: Long) {
+        if (OneTap.prompting.value || !OneTap.saved.value || OneTap.suspect.value) return
+        val run = runId
+        val ready = {
+            run == runId && stack.lastOrNull() == Screen.Running && PinEntry.pin.isEmpty() &&
+                UssdSession.current.value?.let { it.flow == flow && !it.confirmed && it.state == RunState.Ready } == true
+        }
+        if (!ready()) return
+        OneTap.prompting.value = true // the cover starts going; it only stays down while nothing is dialled
+        prompt = lifecycleScope.launch {
+            var handedOver = false
+            try {
+                delay(settle) // the PIN screen sliding in
+                // The cover sits above every window, the sheet included: open only once it has gone. If it
+                // hasn't, don't open a sheet nobody can see; "Use fingerprint" stays to try again.
+                withTimeoutOrNull(1_000) { RunCover.onScreen.first { !it } } ?: return@launch
+                // Behind another app the sheet can't open, and androidx would never call back.
+                if (RunCover.onScreen.value || !ready() || !lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) return@launch
+                val cipher = OneTap.decrypter(this@MainActivity)
+                if (cipher == null) {
+                    OneTap.pinNotice.value = if (OneTap.saved.value) "Couldn't unlock your saved PIN. Type it this time. If this keeps happening, turn One Tap off and on again from the top-right menu."
+                    else "Your saved PIN stopped working and was removed. Type your PIN."
+                    return@launch
+                }
+                val amount = flow.amount?.toLongOrNull()?.let { "%,d TK".format(it) }
+                val title = when (flow.kind) {
+                    FlowKind.Payment -> amount?.let { "Pay $it?" } ?: "Pay?"
+                    FlowKind.SendMoney -> amount?.let { "Send $it?" } ?: "Send money?"
+                    FlowKind.CashOut -> amount?.let { "Cash out $it?" } ?: "Cash out?"
+                    FlowKind.Balance -> "Check your balance?"
+                }
+                sheet = askFingerprint(
+                    title = title,
+                    subtitle = flow.recipient?.let { "To ${grouped(it, flow.groups ?: PhoneGroups)}" },
+                    cancel = "Use PIN",
+                    cipher = cipher,
+                    confirm = flow.kind != FlowKind.Balance,
+                ) { touch ->
+                    sheet = null
+                    OneTap.prompting.value = false
+                    // A sheet that outlived this activity (recreated meanwhile): nothing here to act for.
+                    if (isDestroyed || isFinishing) return@askFingerprint
+                    when (touch) {
+                        is Touch.Unlocked -> {
+                            val pin = OneTap.read(this@MainActivity, touch.cipher)
+                            if (pin == null) {
+                                OneTap.pinNotice.value = "Couldn't unlock your saved PIN. Type it this time."
+                            } else if (ready()) {
+                                OneTap.usedThisRun = true
+                                PinEntry.reset()
+                                // As the hold does: start walking the menu, and send the PIN once bKash's summary matches.
+                                UssdSession.warmUp()
+                                UssdSession.confirm(pin)
+                            }
+                        }
+                        Touch.Declined -> Unit
+                        is Touch.Failed -> OneTap.pinNotice.value = "${touch.message.trimEnd('.')}. Type your PIN."
+                    }
+                }
+                handedOver = true // only once the sheet is up: if opening it threw, finally clears the flag
+            } finally {
+                if (!handedOver) OneTap.prompting.value = false
+            }
+        }
+    }
+
+    /** [number] spaced as the app shows it everywhere else (017 4560 6306), for the fingerprint sheet. */
+    private fun grouped(number: String, groups: List<Int>): String {
+        if (groups.sum() != number.length) return number
+        var at = 0
+        return groups.joinToString(" ") { n -> number.substring(at, at + n).also { at += n } }
+    }
+
+    /**
+     * Share Chalaiden: copies the installed app where Quick Share can read it, then hands it over ([target]), or
+     * to Android's share sheet. The copy takes a moment for 20 MB, so it runs off the main thread.
+     */
+    private fun share(target: ComponentName?) {
+        lifecycleScope.launch {
+            val file = ShareApp.copy(this@MainActivity)
+            if (isDestroyed || isFinishing) return@launch
+            if (file == null) {
+                Toast.makeText(this@MainActivity, "Couldn't get the app ready to share. Try again.", Toast.LENGTH_LONG).show()
+            } else {
+                runCatching { ShareApp.send(this@MainActivity, file, target) }
+                    .onFailure { Toast.makeText(this@MainActivity, "No app here can send it.", Toast.LENGTH_LONG).show() }
+            }
+        }
+    }
+
+    /** Share Chalaiden on the Play build: its Play Store link, to whichever app the user picks. */
+    private fun shareLink() {
+        val send = Intent(Intent.ACTION_SEND)
+            .setType("text/plain")
+            .putExtra(Intent.EXTRA_TEXT, "Chalaiden pays with bKash without opening the bKash app: https://play.google.com/store/apps/details?id=$packageName")
+        runCatching { startActivity(Intent.createChooser(send, "Share Chalaiden")) }
     }
 
     private fun drive(flow: UssdFlow) {
@@ -434,11 +617,13 @@ class MainActivity : ComponentActivity() {
         // Root unless only Shizuku works; a backend that has gone since ends the session as not started.
         UssdDriver.start(this, flow, backend() ?: Backend.Root) {
             withContext(Dispatchers.Main) {
+                // Left while the driver got ready: nothing to dial for (the driver checks this too).
+                if (!UssdSession.isActive) return@withContext
                 runCatching {
                     startActivity(Dialer.callIntent(this@MainActivity, sim))
                 }.onFailure {
                     UssdSession.clear()
-                    replaceTop(Screen.Result(flow, Outcome.Failed("Couldn't open the bKash menu: ${it.message}", pinSent = false, fromBkash = false)))
+                    if (stack.lastOrNull() == Screen.Running) replaceTop(Screen.Result(flow, Outcome.Failed("Couldn't dial *247#. Check your SIM and phone permissions, then try again.", pinSent = false, fromBkash = false)))
                 }
             }
         }
@@ -447,19 +632,46 @@ class MainActivity : ComponentActivity() {
     @Composable
     private fun App() {
         val session by UssdSession.current.collectAsState()
-        LaunchedEffect(session) {
+        val replayed by StepReplay.shown.collectAsState()
+        LaunchedEffect(session, replayed) {
             // Left the PIN screen without paying: back to where the user came from.
             val s = session ?: return@LaunchedEffect run { if (stack.lastOrNull() == Screen.Running) pop() }
             val state = s.state
-            if (state is RunState.Finished && stack.lastOrNull() == Screen.Running) {
+            // A payment that went through waits for the step list to finish ticking off (see StepReplay).
+            if (state is RunState.Finished && stack.lastOrNull() == Screen.Running && StepReplay.caughtUp(s, replayed)) {
                 PinEntry.reset() // digits typed before a failure while walking the menu
+                // bKash refused the saved One Tap PIN: the result asks the user what to do with it.
+                val o = state.outcome
+                if (OneTap.usedThisRun) {
+                    val wrong = o is Outcome.Failed && o.pinSent && OneTap.isWrongPin(o.message)
+                    if (wrong) OneTap.suspect(this@MainActivity, true) else if (o is Outcome.Success) OneTap.suspect(this@MainActivity, false)
+                    OneTap.wrongPin.value = wrong
+                }
                 showResult(s.flow, state.outcome)
                 if (state.outcome is Outcome.Success && s.flow.kind == FlowKind.Payment) prefs.scanLearned = true
                 UssdSession.clear()
             }
         }
         @Suppress("UNUSED_VARIABLE") val tick = setupTick // re-read readiness after root or Shizuku fixes
-        BackHandler(enabled = stack.size > 1 && stack.last() != Screen.Running) { pop() }
+        // One Tap: the fingerprint sheet opens by itself as the PIN screen comes up, once per run.
+        LaunchedEffect(session?.flow, stack.lastOrNull()) {
+            val s = session ?: return@LaunchedEffect
+            if (stack.lastOrNull() == Screen.Running && askedFor != runId && OneTap.saved.value) {
+                askedFor = runId
+                // bKash refused this PIN last time: no sheet by itself, another wrong PIN brings its lock closer.
+                if (OneTap.suspect.value) {
+                    OneTap.pinNotice.value = "bKash didn't accept your saved PIN last time. Type it here, or change it in One Tap from the top-right menu."
+                } else {
+                    payWithFingerprint(s.flow, settle = 350)
+                }
+            }
+        }
+        // "Use fingerprint" on the PIN screen, which may be the cover's copy: wait out the cover's fade.
+        LaunchedEffect(Unit) {
+            OneTap.asks.collect { UssdSession.current.value?.let { payWithFingerprint(it.flow, settle = 0) } }
+        }
+        // A result is the end of its run: back goes home, as Done does, not through the screens that led to it.
+        BackHandler(enabled = stack.size > 1 && stack.last() != Screen.Running) { if (stack.last() is Screen.Result) home() else pop() }
         // On the PIN screen, back leaves it (closing a warm menu); once paying, back does nothing.
         BackHandler(enabled = stack.lastOrNull() == Screen.Running && session?.confirmed == false) {
             PinEntry.reset()
@@ -488,6 +700,8 @@ class MainActivity : ComponentActivity() {
             },
             label = "screens",
         ) { screen -> saved.SaveableStateProvider(screen.toString()) { ScreenContent(screen) } }
+        // Before Settings › Accessibility, from Setup or its guide (Google Play's prominent disclosure).
+        A11yDisclosureHost()
     }
 
     @Composable
@@ -498,14 +712,38 @@ class MainActivity : ComponentActivity() {
               val update by Updates.state.collectAsState()
               val release = (update as? Updates.State.Available)?.release
               var sheetGone by remember { mutableStateOf(false) }
-              if (release != null && fake == null && !sheetGone && !Updates.snoozed(this)) {
-                  UpdateSheet(release) { Updates.snooze(this); sheetGone = true }
+              var offering by remember { mutableStateOf(false) } // One Tap's offer, below
+              var offered by remember { mutableStateOf(false) } // the update sheet waits for another time: one sheet a visit
+              val updateUp = release != null && fake == null && !sheetGone && !offering && !offered && !Updates.snoozed(this)
+              if (updateUp) UpdateSheet(release!!) { Updates.snooze(this); sheetGone = true }
+              // One Tap is offered once, on the second open, where it can work. Decided once and held: the
+              // preference only says whether to open it, so a later recomposition can't take it away. Not
+              // while the update check runs, and not straight after the update sheet.
+              val canOffer = stack.lastOrNull() == Screen.Home && !updateUp && !sheetGone && fake == null && update !is Updates.State.Checking &&
+                  setupTick.let { offerOneTap() }
+              LaunchedEffect(canOffer) {
+                  if (canOffer && !offering) { offering = true; offered = true; prefs.oneTapOffered = true }
               }
+              // Share Chalaiden, from the menu: a line on what to do in Quick Share, then the app goes to it.
+              var sharing by remember { mutableStateOf(false) }
+              val quickShare = remember { ShareApp.quickShare(this) }
+              if (sharing && stack.lastOrNull() == Screen.Home) ShareSheet(
+                  quickShare = quickShare != null,
+                  onShare = { sharing = false; share(quickShare) },
+                  onCancel = { sharing = false },
+              )
+              if (offering && stack.lastOrNull() == Screen.Home) OneTapOfferSheet(
+                  onSetUp = { offering = false; push(Screen.OneTap()) },
+                  onLater = {
+                      offering = false
+                      Toast.makeText(this, "You can turn on One Tap any time from the top-right menu.", Toast.LENGTH_LONG).show()
+                  },
+              )
               HomeScreen(
                 sims = fake?.sims ?: Dialer.sims(this),
                 simId = if (fake != null) fake.simId else setupTick.let { simId() }, // re-read after a SIM change
                 onSelectSim = { prefs.simSubscriptionId = it; setupTick++ },
-                setupDone = fake?.setupDone ?: ready(),
+                setupDone = fake?.setupDone ?: setupTick.let { ready() }, // re-read once a slow root check ends
                 keyboardOff = fake?.keyboardOff ?: setupTick.let { keyboardOff() },
                 onFixKeyboard = { runCatching { startActivity(Intent(android.provider.Settings.ACTION_INPUT_METHOD_SETTINGS)) } },
                 onPay = { push(Screen.Scan(FlowKind.Payment)) },
@@ -513,6 +751,10 @@ class MainActivity : ComponentActivity() {
                 onCashOut = { push(Screen.Number(FlowKind.CashOut, "", null)) },
                 onBalance = { start(Flows.balance()) },
                 onSetup = { push(Screen.Setup(then = null)) },
+                onRedoSetup = { push(Screen.Setup(then = null, fromStart = true)) },
+                onOneTap = { push(Screen.OneTap()) },
+                // A Play install comes in parts that can't be sent as one file: that build shares its store link.
+                onShare = { if (BuildConfig.PLAY) shareLink() else sharing = true },
                 onAbout = { push(Screen.About) },
                 onUpdates = { push(Screen.Updates) },
                 updateAvailable = release != null,
@@ -535,28 +777,46 @@ class MainActivity : ComponentActivity() {
                 crop = screen.crop,
                 groups = screen.groups,
                 onScan = { push(Screen.Scan(screen.kind)) },
-                onContinue = { push(Screen.Amount(screen.kind, it, screen.groups)) },
+                onContinue = { number, reference -> push(Screen.Amount(screen.kind, number, screen.groups, reference)) },
                 onBack = ::pop,
             )
             is Screen.Amount -> AmountScreen(
                 kind = screen.kind,
                 number = screen.number,
                 groups = screen.groups,
-                onPay = { amount, reference ->
+                onPay = { amount ->
                     start(
                         when (screen.kind) {
-                            FlowKind.Payment -> Flows.payment(screen.number, amount, reference)
-                            FlowKind.SendMoney -> Flows.sendMoney(screen.number, amount, reference)
+                            FlowKind.Payment -> Flows.payment(screen.number, amount, screen.reference)
+                            FlowKind.SendMoney -> Flows.sendMoney(screen.number, amount, screen.reference)
                             FlowKind.CashOut -> Flows.cashOut(screen.number, amount)
                             FlowKind.Balance -> Flows.balance()
                         }.copy(groups = screen.groups),
                     )
                 },
                 onBack = ::pop,
+                onCancel = ::home,
             )
             // The same screen the cover shows over the phone's dialogs; seen here if the cover can't be drawn.
             Screen.Running -> RunOverlay()
-            is Screen.Result -> ResultScreen(
+            is Screen.Result -> {
+              val wrongPin by OneTap.wrongPin.collectAsState()
+              // Let the result land first: bKash's last dialog closes and the cover fades, then the sheet rises.
+              var settled by remember { mutableStateOf(false) }
+              LaunchedEffect(wrongPin) {
+                  if (!wrongPin) return@LaunchedEffect
+                  UssdDriver.dialogUp.first { !it }
+                  withTimeoutOrNull(1_000) { RunCover.onScreen.first { !it } }
+                  delay(200)
+                  settled = true
+              }
+              // Only while this result is the screen: not over Home, after Done, as it slides away.
+              if (wrongPin && settled && stack.lastOrNull() == screen) WrongPinSheet(
+                  onChange = { OneTap.wrongPin.value = false; home(); push(Screen.OneTap(change = true)) },
+                  onRemove = { OneTap.wrongPin.value = false; OneTap.forget(this) },
+                  onKeep = { OneTap.wrongPin.value = false },
+              )
+              ResultScreen(
                 flow = screen.flow,
                 outcome = screen.outcome,
                 onRetry = { pop(); start(screen.flow) },
@@ -565,9 +825,11 @@ class MainActivity : ComponentActivity() {
                 wave = screen.wave,
                 waveFrom = waveFrom,
                 onWaveDone = { waveFrom = null },
-            )
+              )
+            }
             is Screen.Setup -> SetupScreen(
                 prefs = prefs,
+                fromStart = screen.fromStart,
                 rootOk = rootOk,
                 shizukuOk = shizukuOk,
                 a11yOk = a11yOk,
@@ -592,6 +854,7 @@ class MainActivity : ComponentActivity() {
             )
             Screen.About -> AboutScreen(onBack = ::pop)
             Screen.Updates -> UpdatesScreen(onBack = ::pop)
+            is Screen.OneTap -> OneTapScreen(guided = setupTick.let { inUse() } == Method.Guided, change = screen.change, onBack = ::pop)
         }
     }
 

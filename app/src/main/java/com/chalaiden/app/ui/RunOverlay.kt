@@ -9,6 +9,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Column
@@ -25,6 +26,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.foundation.layout.heightIn
+import com.chalaiden.app.onetap.OneTap
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.semantics.Role
+import androidx.compose.foundation.clickable
 import com.chalaiden.app.ui.components.AppIcons
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -37,6 +42,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.alpha
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -85,14 +92,16 @@ fun RunOverlay() {
     val snap by UssdSession.current.collectAsState()
     val t = tokens
     val s = snap
-    if (s == null || s.state is RunState.Finished) {
+    val shown by StepReplay.shown.collectAsState()
+    // A payment that went through still finishes ticking off its steps before this gives way.
+    if (s == null || (s.state is RunState.Finished && StepReplay.caughtUp(s, shown))) {
         // Between the end of a session and the phone's last dialog closing (or a trailing bKash prompt).
         Box(Modifier.fillMaxSize().background(t.bg).systemBarsPadding()) { Waiting("Closing the bKash menu…") }
         return
     }
     val phase = when {
         !s.confirmed -> Phase.Pin
-        s.state is RunState.Working -> Phase.Progress
+        !StepReplay.caughtUp(s, shown) -> Phase.Progress
         (s.state as? RunState.AwaitingPin)?.feeToConfirm != null -> Phase.Fee
         else -> Phase.Confirming
     }
@@ -111,7 +120,8 @@ fun RunOverlay() {
             ) { p ->
                 when (p) {
                     Phase.Pin -> PinStep(s.flow)
-                    Phase.Progress -> Progress(s.flow, (s.state as? RunState.Working)?.stepIndex ?: 0)
+                    // Before the PIN has gone, Cancel stops it; after, it would only leave the outcome unknown.
+                    Phase.Progress -> Progress(s.flow, shown ?: 0, cancellable = s.state is RunState.Working || s.state is RunState.AwaitingPin)
                     Phase.Fee -> (s.state as? RunState.AwaitingPin)?.let { FeeStep(s.flow, it) } ?: Waiting("")
                     Phase.Confirming -> Waiting("Confirming with bKash…")
                 }
@@ -163,37 +173,63 @@ private fun PinStep(flow: UssdFlow) {
     val t = tokens
     val pin = PinEntry.pin
     Column(Modifier.fillMaxSize()) {
-        // Details, then the dots and where the PIN goes, right under the amount; the keypad takes the rest
-        // and sits on the hold button. The details scroll and the keys shrink (to 40dp) before "Hold to pay"
-        // is pushed off: at 200% text on a small phone all of it must still be reachable.
-        val note = when (flow.kind) {
-            FlowKind.CashOut -> "bKash adds its cash out charge to this."
-            FlowKind.Balance -> "Enter your PIN to see your balance."
-            else -> null
-        }
+        // Details at the top; the dots, where the PIN goes and the keypad sit together on the hold button.
+        // The details scroll and the keys shrink (to 40dp) before "Hold to pay" is pushed off: at 200% text
+        // on a small phone all of it must still be reachable.
+        BoxWithConstraints(Modifier.weight(1f)) {
         val reference = flow.reference?.takeIf { !Flows.isDefaultReference(it) }
-        if (reference != null || note != null) {
+        // Why the fingerprint didn't work. In with the details, so it shares their capped, scrolling room
+        // instead of taking more from the keys; it stays while typing, so the keys never resize mid-PIN.
+        val notice by OneTap.pinNotice.collectAsState()
+        val details = reference != null || notice != null
+        // Room for everything with the keys at their 40dp floor, the details at their 120dp cap. Short of
+        // that (a small window, a notice), it all scrolls above the button, with 48dp keys.
+        val compact = maxHeight < (if (details) 460.dp else 316.dp)
+        Column(Modifier.fillMaxSize().then(if (compact) Modifier.verticalScroll(rememberScrollState()) else Modifier)) {
+        if (details) {
             Column(Modifier.heightIn(max = 120.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                // The payment's own details first: what is being paid matters more than why the fingerprint didn't.
                 reference?.let { DetailRow("Reference", it) }
-                note?.let { Text(it, style = Type.body, color = t.inkSoft) }
+                notice?.let {
+                    Text(it, style = Type.body, color = t.ink, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+                }
             }
         }
-        Spacer(Modifier.height(if (reference != null || note != null) 24.dp else 8.dp))
-        PinDots(pin.length, PIN_LENGTH, Modifier.align(Alignment.CenterHorizontally))
-        Spacer(Modifier.height(16.dp))
-        Row(Modifier.align(Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
-            Icon(AppIcons.Lock, contentDescription = null, tint = t.inkSoft, modifier = Modifier.size(14.dp))
-            Spacer(Modifier.width(6.dp))
-            Text("Goes only to bKash. Never saved.", style = Type.label.copy(fontSize = 13.sp), color = t.inkSoft, maxLines = 1)
+        // The dots, the prompt and the keypad that fills them stay together at the bottom, on the button,
+        // as on the amount screen: hung under the header, the dots were a thumb's length from the keys.
+        Column(
+            if (compact) Modifier.padding(top = if (details) 24.dp else 8.dp)
+            else Modifier.weight(1f).padding(top = if (details) 24.dp else 8.dp),
+            verticalArrangement = Arrangement.Bottom,
+        ) {
+            PinDots(pin.length, PIN_LENGTH, Modifier.align(Alignment.CenterHorizontally))
+            // With One Tap on, the phone's fingerprint sheet opens over this screen by itself; "Use PIN" there
+            // leaves this pad. The fingerprint key on the pad brings the sheet back while nothing is dialled yet,
+            // and not while bKash's last answer to the saved PIN was "wrong": it would only send it again.
+            val oneTap by OneTap.saved.collectAsState()
+            val suspect by OneTap.suspect.collectAsState()
+            val cold = UssdSession.current.collectAsState().value?.state == RunState.Ready
+            Text(
+                "Enter your PIN", style = Type.label, color = t.inkSoft, maxLines = 1,
+                modifier = Modifier.align(Alignment.CenterHorizontally).padding(top = 14.dp),
+            )
+            Keypad(
+                // The notice stays while typing: clearing it would resize the keys on the first press.
+                onKey = {
+                    if (PinEntry.pin.length < PIN_LENGTH) PinEntry.pin += it
+                    UssdSession.warmUp()
+                },
+                onBackspace = { PinEntry.pin = PinEntry.pin.dropLast(1) },
+                modifier = if (compact) Modifier.padding(top = 16.dp) else Modifier.weight(1f, fill = false).padding(top = 16.dp),
+                keyHeight = if (compact) 48.dp else null,
+                // Gone with the first digit, so the key can't be hit by a thumb mid-PIN.
+                onFingerprint = if (oneTap && !suspect && cold && pin.isEmpty()) {
+                    { OneTap.pinNotice.value = null; OneTap.asks.tryEmit(Unit) }
+                } else null,
+            )
         }
-        Keypad(
-            onKey = {
-                if (PinEntry.pin.length < PIN_LENGTH) PinEntry.pin += it
-                UssdSession.warmUp()
-            },
-            onBackspace = { PinEntry.pin = PinEntry.pin.dropLast(1) },
-            modifier = Modifier.weight(1f).padding(top = 16.dp),
-        )
+        }
+        }
         Spacer(Modifier.height(12.dp))
         fun send() {
             val entered = PinEntry.pin
@@ -225,7 +261,7 @@ private fun PinStep(flow: UssdFlow) {
 
 
 @Composable
-private fun Progress(flow: UssdFlow, current: Int) {
+private fun Progress(flow: UssdFlow, current: Int, cancellable: Boolean) {
     val t = tokens
     // Each line says what is happening ("Entering amount"), then, once done, what happened ("Entered amount").
     val labels: List<Pair<String, String>> = listOf("Opening bKash menu" to "Opened bKash menu") + flow.steps.dropLast(1).map {
@@ -265,11 +301,13 @@ private fun Progress(flow: UssdFlow, current: Int) {
         Spacer(Modifier.weight(1f))
         // Down by Cancel, where the eye and thumb already are.
         Text(
-            "Keep Chalaiden open · about 10 s",
+            "Keep Chalaiden open · about 10 seconds",
             style = Type.label, color = t.inkSoft, textAlign = TextAlign.Center,
             modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
         )
-        TextAction("Cancel", Modifier.align(Alignment.CenterHorizontally)) { UssdSession.cancel() }
+        // Faded rather than removed, so the line above doesn't jump as the replay catches up.
+        val opacity by animateFloatAsState(if (cancellable) 1f else 0f, tween(160), label = "cancel")
+        TextAction("Cancel", Modifier.align(Alignment.CenterHorizontally).alpha(opacity), enabled = cancellable) { UssdSession.cancel() }
     }
 }
 
@@ -308,7 +346,7 @@ private fun FeeStep(flow: UssdFlow, state: RunState.AwaitingPin) {
         }
         val secs = (left / 1000).toInt()
         Text(
-            if (secs > 0) "bKash closes this in %d:%02d".format(secs / 60, secs % 60) else "bKash closed this",
+            if (secs > 0) "Confirm within %d:%02d".format(secs / 60, secs % 60) else "bKash timed out",
             style = Type.label,
             color = if (secs in 1..20) t.error else t.inkSoft,
             modifier = Modifier.align(Alignment.CenterHorizontally).padding(bottom = 12.dp),
