@@ -16,7 +16,6 @@ import androidx.compose.ui.platform.LocalFocusManager
 import com.chalaiden.app.ui.components.TextAction
 import com.chalaiden.app.update.Charges
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.ui.draw.alpha
 import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -340,13 +339,13 @@ fun AmountScreen(
                 }
                 Spacer(Modifier.height(6.dp))
                 // Send money only: the sender covers the agent's charge, so the other person cashes out in full.
-                // Its room is kept before there's an amount, so the amount doesn't jump at the first digit.
+                // Shown disabled before there's an amount, so it's found early and nothing jumps at the first digit.
                 if (kind == FlowKind.SendMoney) {
                     val added = base != null
                     Text(
                         if (added) "Cash out charge added" else "Add cash out charge",
-                        style = Type.button, color = if (added) t.accent else t.ink,
-                        modifier = Modifier.alpha(if (value > 0) 1f else 0f).heightIn(min = 48.dp).clip(RoundedCornerShape(10.dp))
+                        style = Type.button, color = when { added -> t.accent; value > 0 -> t.ink; else -> t.inkSoft },
+                        modifier = Modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(10.dp))
                             .clickable(enabled = value > 0, role = Role.Button) {
                                 if (added) {
                                     amount = base.orEmpty(); base = null
