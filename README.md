@@ -55,4 +55,4 @@ If you want to skip typing your PIN, turn on **One Tap** (**⋮ → One Tap**) t
 
 ## For developers
 
-Build with `./gradlew assembleDebug` (JDK 17, Android SDK 36); the code is in [`app/src/main/java/com/chalaiden/app/`](app/src/main/java/com/chalaiden/app/).
+Build with `./gradlew assembleGithubDebug` (or `bundlePlayRelease` for the Google Play build) (JDK 17, Android SDK 36); the code is in [`app/src/main/java/com/chalaiden/app/`](app/src/main/java/com/chalaiden/app/).
