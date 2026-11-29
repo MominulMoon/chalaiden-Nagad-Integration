@@ -8,7 +8,7 @@ import {
   EffectComposer, RenderPass, EffectPass, DepthOfFieldEffect, BloomEffect, ToneMappingEffect, ToneMappingMode, VignetteEffect,
 } from 'postprocessing';
 import { N8AOPostPass } from 'n8ao';
-import { PhoneUI, SCREEN_W, SCREEN_H, drawUssdCard } from './screens.js';
+import { PhoneUI, SCREEN_W, SCREEN_H, drawUssdCard, SCAN_GUIDE, ANCHORS, WAVE } from './screens.js';
 import { makePhone, makeStand, makeQrStand, makeCardCanvas, makeTea, pbr, packet, PHONE } from './props.js';
 
 const W = 1920, H = 1080, FPS = 30;
@@ -292,10 +292,10 @@ phone.group.add(phoneCam);
 // Prompts as bKash sends them (menu from UssdEngineTest; payment wording mapped on a Grameenphone SIM).
 const USSD = [
   { prompt: 'bKash\n1 Send Money\n2 Send Money to Non-bKash User\n3 Mobile Recharge\n4 Payment\n5 Cash Out\n6 Pay Bill', reply: '4' },
-  { prompt: 'Enter Merchant bKash\nAccount No:', reply: '01712345678' },
+  { prompt: 'Enter Merchant bKash\nAccount No:', reply: '01302277488' },
   { prompt: 'Enter Amount:', reply: '250' },
-  { prompt: 'Enter Reference:', reply: 'ZQX7K' },
-  { prompt: 'Payment\nTo: 01712345678\nAmount: Tk 250\nFee: Tk 0.00\nReference: ZQX7K\nEnter Menu PIN to confirm:', reply: '•••••' },
+  { prompt: 'Enter Reference:', reply: 'ChalaiDen' },
+  { prompt: 'Payment\nTo: 01302277488\nAmount: Tk 250\nFee: Tk 0.00\nReference: ChalaiDen\nEnter Menu PIN to confirm:', reply: '•••••' },
 ];
 const RUN_T0 = 22.1;
 const USSD_AT = [0.1, 0.85, 1.4, 1.95, 2.45];
@@ -327,8 +327,10 @@ const numberCenter = cardWorld((NR.x0 + NR.x1) / 2, (NR.y0 + NR.y1) / 2);
 const qrCenter = cardWorld((QR.x0 + QR.x1) / 2, (QR.y0 + QR.y1) / 2);
 const cardN = V(0, 0, 1).transformDirection(qr.card.matrixWorld);
 
-function scanPose(t) {
-  // Phone held ~19 cm off the card, its back camera aimed a little above the number.
+const SCAN_TILT = 0.19;
+function scanPose(t, tilt = SCAN_TILT) {
+  // Phone held ~19 cm off the card, its back camera tipped down a little so the number sits in the
+  // app's guide, just above the middle of the screen.
   const n = cardN.clone();
   const aim = numberCenter.clone().add(V(0, 0.034, 0));
   const camPos = aim.clone().addScaledVector(n, 0.27 + 0.012 * Math.sin(t * 0.9));
@@ -339,7 +341,7 @@ function scanPose(t) {
   const m = new THREE.Matrix4().makeBasis(xAxis, yAxis, zAxis);
   // hand wobble
   const wob = new THREE.Euler(
-    0.012 * Math.sin(t * 1.7) + 0.006 * Math.sin(t * 4.1),
+    0.012 * Math.sin(t * 1.7) + 0.006 * Math.sin(t * 4.1) - tilt,
     0.014 * Math.sin(t * 1.3 + 1) + 0.005 * Math.sin(t * 3.7),
     0.02 * Math.sin(t * 0.8) - 0.03,
   );
@@ -356,14 +358,17 @@ function phoneMatrix(t) {
 }
 
 // ---------------------------------------------------------------- screen schedule
+// The app's own timings: shared-axis screen changes (0.3 s), a 0.9 s hold, the step list replayed at
+// least 0.4 s a line, then the distortion wave carrying Paid in from the Done button.
+const PIN_ARGS = { keys: [{ key: '3', at: 0.85 }, { key: '8', at: 1.11 }, { key: '1', at: 1.37 }, { key: '6', at: 1.63 }, { key: '0', at: 1.89 }], holdAt: 2.9, holdFor: 0.9 };
 const SCHED = [
-  { s: 'home', at: 0 },
-  { s: 'scan', at: 8.2, mix: 0.01, args: { shutterAt: 2.75 } },
-  { s: 'number', at: 12.0, mix: 0.45, args: { continueAt: 3.0 } },
-  { s: 'amount', at: 15.4, mix: 0.45, args: { keys: [{ key: '2', at: 0.55 }, { key: '5', at: 0.92 }, { key: '0', at: 1.28 }], payAt: 2.35 } },
-  { s: 'pin', at: 18.2, mix: 0.45, args: { keys: [{ key: '3', at: 0.5 }, { key: '8', at: 0.76 }, { key: '1', at: 1.02 }, { key: '6', at: 1.28 }, { key: '0', at: 1.54 }], holdAt: 2.0, holdFor: 1.45 } },
-  { s: 'run', at: RUN_T0, mix: 0.4, args: { steps: [0.35, 0.85, 1.4, 1.95, 2.45, 3.0, 3.5], confirmAt: 3.55 } },
-  { s: 'result', at: 26.4, mix: 0.45 },
+  { s: 'home', at: 0, args: { tapPayAt: 7.95 } },
+  { s: 'scan', at: 8.2, mix: 0.01, args: { pressAt: 2.75 } },
+  { s: 'number', at: 11.05, mix: 0.3, args: { continueAt: 3.95 } },
+  { s: 'amount', at: 15.1, mix: 0.3, args: { keys: [{ key: '2', at: 0.85 }, { key: '5', at: 1.22 }, { key: '0', at: 1.58 }], payAt: 2.65 } },
+  { s: 'pin', at: 17.85, mix: 0.3, args: PIN_ARGS },
+  { s: 'run', at: 21.65, mix: 0.01, args: { pin: PIN_ARGS, steps: [0.8, 1.3, 1.85, 2.4, 2.9], confirmAt: 3.45 } },
+  { s: 'result', at: 26.4, mix: WAVE.length },
 ];
 
 // a photo-like crop of the number, for the number screen
@@ -388,20 +393,38 @@ crop.width = 960; crop.height = 164;
 
 const tmpV = new THREE.Vector3();
 function scanBox(t) {
-  // project the number's corners through the phone camera into screen px
-  const pts = [[NR.x0, NR.y0], [NR.x1, NR.y0], [NR.x0, NR.y1], [NR.x1, NR.y1]].map(([u, v]) => {
+  // project the number's corners (tl, tr, br, bl) through the phone camera into screen px
+  const q = [[NR.x0, NR.y0], [NR.x1, NR.y0], [NR.x1, NR.y1], [NR.x0, NR.y1]].map(([u, v]) => {
     tmpV.copy(cardWorld(u, v)).project(phoneCam);
     return [(tmpV.x * 0.5 + 0.5) * SCREEN_W, (0.5 - tmpV.y * 0.5) * SCREEN_H];
   });
-  const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]);
-  const lockBox = { x0: Math.min(...xs) - 16, x1: Math.max(...xs) + 16, y0: Math.min(...ys) - 14, y1: Math.max(...ys) + 14 };
+  // pad it like ScanScreen's onScreen(): half a digit height along the line, a little less across it
+  const len = (a, b) => Math.hypot(b[0] - a[0], b[1] - a[1]);
+  const h = (len(q[0], q[3]) + len(q[1], q[2])) / 2;
+  const w = (len(q[0], q[1]) + len(q[3], q[2])) / 2;
+  const ux = [(q[1][0] - q[0][0]) / len(q[0], q[1]), (q[1][1] - q[0][1]) / len(q[0], q[1])];
+  const uy = [(q[3][0] - q[0][0]) / len(q[0], q[3]), (q[3][1] - q[0][1]) / len(q[0], q[3])];
+  const a = [ux[0] * h * 0.5, ux[1] * h * 0.5], b = [uy[0] * h * 0.45, uy[1] * h * 0.45];
+  const lock = [
+    [q[0][0] - a[0] - b[0], q[0][1] - a[1] - b[1]],
+    [q[1][0] + a[0] - b[0], q[1][1] + a[1] - b[1]],
+    [q[2][0] + a[0] + b[0], q[2][1] + a[1] + b[1]],
+    [q[3][0] - a[0] + b[0], q[3][1] - a[1] + b[1]],
+  ];
+  const g = SCAN_GUIDE;
+  const guide = [[g.x0, g.y0], [g.x1, g.y0], [g.x1, g.y1], [g.x0, g.y1]];
   const L = t - 8.2;
-  const lock = smooth(span(L, 1.25, 1.65));
-  const cx = 270 + 70 * Math.sin(L * 2.3), cy = 560 + 90 * Math.sin(L * 1.7 + 1);
-  const roam = { x0: cx - 150, x1: cx + 150, y0: cy - 60, y1: cy + 60 };
-  const k = outExpo(span(L, 1.0, 1.5));
-  const mix = (a, b) => a + (b - a) * k;
-  return { box: { x0: mix(roam.x0, lockBox.x0), x1: mix(roam.x1, lockBox.x1), y0: mix(roam.y0, lockBox.y0), y1: mix(roam.y1, lockBox.y1) }, lock, lockBox };
+  // the reader finds the number, the brackets spring from the guide onto it and turn blue
+  const k = springStep(L - 1.25, 0.85, 400);
+  const corners = guide.map((p, i) => [p[0] + (lock[i][0] - p[0]) * k, p[1] + (lock[i][1] - p[1]) * k]);
+  const live = smooth(span(L, 1.25, 1.4));
+  const xs = lock.map((p) => p[0]), ys = lock.map((p) => p[1]);
+  return { corners, live, lockBox: { x0: Math.min(...xs), x1: Math.max(...xs), y0: Math.min(...ys), y1: Math.max(...ys) }, w };
+}
+function springStep(t, damping, stiffness) {
+  if (t <= 0) return 0;
+  const w = Math.sqrt(stiffness), wd = w * Math.sqrt(1 - damping * damping);
+  return 1 - Math.exp(-damping * w * t) * (Math.cos(wd * t) + (damping * w / wd) * Math.sin(wd * t));
 }
 
 function screenState(t) {
@@ -417,7 +440,7 @@ function screenState(t) {
   if (st.screen === 'scan' || st.prev === 'scan') {
     const sb = scanBox(t);
     const tgt = st.screen === 'scan' ? st.args : st.prevArgs;
-    tgt.box = sb.box; tgt.lock = sb.lock;
+    tgt.corners = sb.corners; tgt.live = sb.live;
   }
   return st;
 }
@@ -437,11 +460,11 @@ const SHOTS = [
     focus: (k, t) => (t < 6.1 ? qrCenter : numberCenter), range: 0.14 },
   { t0: 8.2, t1: 12.8, fov: 34, handheld: true,
     pos: (k, t) => {
-      const b = basis(scanPose(t));
+      const b = basis(scanPose(t, 0));
       return b.P.clone().addScaledVector(b.N, 0.235).addScaledVector(b.R, 0.07).addScaledVector(b.U, 0.055);
     },
     tgt: (k, t) => {
-      const b = basis(scanPose(t));
+      const b = basis(scanPose(t, 0));
       return b.P.clone().addScaledVector(b.N, -0.05).addScaledVector(b.R, -0.038).addScaledVector(b.U, -0.004);
     },
     whip: 0.42, focus: (k, t) => basis(scanPose(t)).P, range: 0.12 },
@@ -563,14 +586,14 @@ const CAPS = [
   { at: 6.05, out: 7.95, y: 120 + 78, size: L1, text: "The number doesn't.", leader: { at: 6.4, to: () => numberCenter } },
 
   { at: 8.75, out: 12.55, y: 120, size: L1, text: 'Chalaiden reads it.', dim: 10.4 },
-  { at: 10.4, out: 12.55, y: 120 + 78, size: L1, text: 'On the phone. Offline.', leader: { at: 10.7, to: (t) => { const s = scanBox(t).lockBox; return phoneUI((s.x0 + s.x1) / 2, s.y0 - 4); } } },
+  { at: 10.4, out: 12.55, y: 120 + 78, size: L1, text: 'On the phone. Offline.', leader: { at: 10.7, to: (t) => { if (t >= 11.2) return phoneUI(...ANCHORS.rail); const s = scanBox(t).lockBox; return phoneUI((s.x0 + s.x1) / 2, s.y0 - 4); } } },
 
-  { at: 13.1, out: 15.35, y: 120, size: L1, text: 'Straightened photo.', dim: 14.05, leader: { at: 13.4, to: () => phoneUI(40, 238) } },
-  { at: 14.05, out: 15.35, y: 120 + 78, size: L1, text: 'Grouped like the card.', leader: { at: 14.35, to: () => phoneUI(52, 396) } },
-  { at: 15.7, out: 17.45, y: 120, size: L1, text: 'Type the amount.', leader: { at: 16.0, to: () => phoneUI(150, 440) } },
+  { at: 13.1, out: 15.35, y: 120, size: L1, text: 'Straightened photo.', dim: 14.05, leader: { at: 13.4, to: () => phoneUI(...ANCHORS.crop) } },
+  { at: 14.05, out: 15.35, y: 120 + 78, size: L1, text: 'Grouped like the card.', leader: { at: 14.35, to: () => phoneUI(...ANCHORS.rail) } },
+  { at: 15.7, out: 17.45, y: 120, size: L1, text: 'Type the amount.', leader: { at: 16.0, to: () => phoneUI(...ANCHORS.amount) } },
 
-  { at: 18.4, out: 21.95, y: 120, size: L1, text: 'Your PIN.', dim: 20.05, leader: { at: 18.7, to: () => phoneUI(160, 511) } },
-  { at: 20.05, out: 21.95, y: 120 + 78, size: L1, text: 'Hold to pay.', leader: { at: 20.35, to: () => phoneUI(60, 1012) } },
+  { at: 18.4, out: 21.95, y: 120, size: L1, text: 'Your PIN.', dim: 20.05, leader: { at: 18.7, to: () => phoneUI(...ANCHORS.dots) } },
+  { at: 20.05, out: 21.95, y: 120 + 78, size: L1, text: 'Hold to pay.', leader: { at: 20.35, to: () => phoneUI(...ANCHORS.hold) } },
 
   { at: 22.4, out: 26.2, y: 92, size: 24, text: 'Under the hood', color: 'rgba(255,255,255,0.6)' },
   { at: 22.6, out: 26.2, y: 128, size: L1, text: 'It answers *247#', dim: 24.2 },
@@ -674,7 +697,7 @@ function updateWorld(t) {
   scene.updateMatrixWorld();
 
   const st = screenState(t);
-  const key = JSON.stringify([st.screen, st.prev, (st.L * 60) | 0, st.args.box && Math.round(st.args.box.x0)]);
+  const key = JSON.stringify([st.screen, st.prev, (st.L * 60) | 0, st.args.corners && st.args.corners.flat().map(Math.round).join()]);
   if (key !== lastUI) { ui.draw(st); uiTex.needsUpdate = true; lastUI = key; }
   const scanning = st.screen === 'scan' || st.prev === 'scan';
   phone.vf.visible = scanning;
@@ -764,6 +787,7 @@ if (params.get('debug') === 'spot') { bulbLight.intensity = 0; scene.environment
 window.DURATION = DURATION;
 window.FPS = FPS;
 window.renderFrame = async (f) => { await renderAt(f / FPS); return true; };
+window.uiCanvas = ui.canvas;
 window.renderTime = async (t, sub) => { await renderAt(t, sub); return true; };
 const tq = params.get('t');
 if (tq != null) await renderAt(Number(tq), SUB);

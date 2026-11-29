@@ -159,7 +159,7 @@ export function makeCardCanvas() {
   ctx.fillStyle = '#121212';
   ctx.font = '700 100px GeistMono';
   if ('letterSpacing' in ctx) ctx.letterSpacing = '2px';
-  const label = '01712 345 678';
+  const label = '01302 277 488';
   const tw = ctx.measureText(label).width;
   ctx.fillText(label, W / 2, 1218);
   if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
