@@ -79,6 +79,8 @@ class NagadEngineTest {
         e.onDialog(Dialog.Notice("Your Nagad Balance is Tk 2,450.75"))
         val ok = (e.state as RunState.Finished).outcome as Outcome.Success
         assertEquals("2,450.75", Prompt.balances(ok.message)["current"])
+        // Captured on Redmi 10C (MIUI 14, Android 13): two spaces after "Balance:" plus "0. Main Menu".
+        assertEquals("1188.09", Prompt.balances("Balance:  Tk 1188.09\n0. Main Menu")["current"])
         assertEquals("71A9BC23", Prompt.trxId("Cash Out successful. TxnID: 71A9BC23"))
     }
 }
