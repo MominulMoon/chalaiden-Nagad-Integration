@@ -67,6 +67,8 @@ import com.chalaiden.app.ui.theme.tokens
 import com.chalaiden.app.ussd.FlowKind
 import com.chalaiden.app.ussd.Operator
 import com.chalaiden.app.ussd.Sim
+import com.chalaiden.app.ussd.SimNumbers
+import androidx.compose.runtime.collectAsState
 import kotlinx.coroutines.launch
 
 /**
@@ -88,8 +90,12 @@ fun RechargeNumberScreen(
     var postpaid by rememberSaveable { mutableStateOf(false) }
     // The SIM whose number the drawer is asking for, if it's open.
     var asking by rememberSaveable { mutableStateOf<Int?>(null) }
-    // Bumped after a save, so the chips read the numbers again.
+    // Bumped after a save here or a number found by asking the operator, so the chips read the numbers again.
     var saves by remember { mutableIntStateOf(0) }
+    val found by SimNumbers.found.collectAsState()
+    val finding by SimNumbers.pending.collectAsState()
+    // Asked here, not at launch: a recharge takes a while to reach the dial, so the quick ask never meets bKash's.
+    LaunchedEffect(Unit) { SimNumbers.findMissing(context) }
 
     fun simName(sim: Sim) = if (sims.size > 1) "SIM ${sim.slot + 1}" else "My number"
     val operator = Operator.forNumber(number)
@@ -122,7 +128,7 @@ fun RechargeNumberScreen(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 sims.forEach { s ->
-                    val own = saves.let { simNumber(s.subscriptionId) }
+                    val own = (saves + found).let { simNumber(s.subscriptionId) }
                     Chip(
                         simName(s),
                         leading = { SimMark(s, t.ink, Modifier.size(18.dp)) },
@@ -149,10 +155,13 @@ fun RechargeNumberScreen(
     asking?.let { id ->
         val sim = sims.firstOrNull { it.subscriptionId == id }
         if (sim == null) { asking = null; return@let }
-        val current = saves.let { simNumber(id) }
+        // Read once as the drawer opens: a number found while it's open fills the field but keeps "Save" to you.
+        val current = remember(id) { simNumber(id) }
         SimNumberSheet(
             simName = simName(sim),
             current = current,
+            found = (saves + found).let { simNumber(id) }.takeIf { current == null },
+            finding = id in finding,
             onSave = {
                 onSaveSimNumber(id, it); saves++; asking = null
                 number = it
@@ -191,6 +200,8 @@ private fun PlanToggle(postpaid: Boolean, onChange: (Boolean) -> Unit) {
 private fun SimNumberSheet(
     simName: String,
     current: String?,
+    found: String?,
+    finding: Boolean,
     onSave: (String) -> Unit,
     onForget: () -> Unit,
     onDismiss: () -> Unit,
@@ -204,6 +215,9 @@ private fun SimNumberSheet(
     val valid = NumberExtractor.isValid(typed)
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { focus.requestFocus() }
+    LaunchedEffect(found) {
+        if (found != null && field.text.isEmpty()) field = TextFieldValue(found, TextRange(found.length))
+    }
     fun close(then: () -> Unit) {
         scope.launch { sheet.hide() }.invokeOnCompletion { then() }
     }
@@ -242,6 +256,10 @@ private fun SimNumberSheet(
                     inner()
                 },
             )
+            if (finding && typed.isEmpty()) {
+                Spacer(Modifier.height(8.dp))
+                Text("Asking your operator for it…", style = Type.label, color = t.inkSoft)
+            }
             if (!valid && typed.length == 11) {
                 Spacer(Modifier.height(8.dp))
                 Text("That isn't a mobile number. It should start with 013 to 019.", style = Type.label, color = t.error)

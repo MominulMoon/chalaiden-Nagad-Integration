@@ -175,6 +175,17 @@ class Prefs(context: Context) {
     fun setSimNumber(subscriptionId: Int, number: String?) =
         sp.edit().apply { if (number == null) remove("sim_number_$subscriptionId") else putString("sim_number_$subscriptionId", number) }.apply()
 
+    /** When [SimNumbers] last asked the operator for this SIM's number; 0 if never. */
+    fun simNumberAskedAt(subscriptionId: Int): Long = sp.getLong("sim_number_asked_$subscriptionId", 0)
+
+    fun setSimNumberAskedAt(subscriptionId: Int, at: Long) = sp.edit().putLong("sim_number_asked_$subscriptionId", at).apply()
+
+    /** Forgotten by hand: the operator isn't asked again, or it would bring the same number back. */
+    fun forgetSimNumber(subscriptionId: Int) {
+        setSimNumber(subscriptionId, null)
+        setSimNumberAskedAt(subscriptionId, Long.MAX_VALUE / 2)
+    }
+
     var scanLearned: Boolean
         get() = sp.getBoolean("scan_learned", false)
         set(value) = sp.edit().putBoolean("scan_learned", value).apply()

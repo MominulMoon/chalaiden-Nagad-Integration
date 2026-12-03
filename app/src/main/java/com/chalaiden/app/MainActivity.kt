@@ -403,7 +403,10 @@ class MainActivity : FragmentActivity() {
             stack.clear(); stack += Screen.Home
         }
         if (BuildConfig.DEBUG && intent?.hasExtra("ussd_probe") == true) {
-            com.chalaiden.app.ussd.UssdProbe.send(this, intent.getStringExtra("ussd_probe").orEmpty(), simId())
+            com.chalaiden.app.ussd.UssdProbe.send(
+                this, intent.getStringExtra("ussd_probe").orEmpty(),
+                intent.getIntExtra("ussd_sub", -1).takeIf { it >= 0 } ?: simId(),
+            )
         }
         if (intent?.action == ACTION_SCAN && !UssdSession.isActive) {
             // A run waiting on its PIN screen (nothing confirmed) gives way to the scan.
@@ -791,7 +794,7 @@ class MainActivity : FragmentActivity() {
             Screen.Recharge -> RechargeNumberScreen(
                 sims = Dialer.sims(this),
                 simNumber = prefs::simNumber,
-                onSaveSimNumber = { id, number -> prefs.setSimNumber(id, number) },
+                onSaveSimNumber = { id, number -> if (number == null) prefs.forgetSimNumber(id) else prefs.setSimNumber(id, number) },
                 onContinue = { number, operator, postpaid ->
                     push(Screen.Amount(FlowKind.Recharge, number, operator = operator, postpaid = postpaid))
                 },
