@@ -143,13 +143,6 @@ fun RechargeNumberScreen(
                 }
                 Chip(AppIcons.Person, "Contacts") { contact.launch(Unit) }
             }
-            // Long-press is otherwise invisible: said whenever a SIM has a number to change.
-            if (sims.any { s -> (saves + found).let { simNumber(s.subscriptionId) } != null }) {
-                Text(
-                    if (sims.size > 1) "Hold a SIM to change its number" else "Hold My number to change it",
-                    style = Type.label, color = t.inkSoft, modifier = Modifier.padding(top = 8.dp, start = 4.dp),
-                )
-            }
             Spacer(Modifier.height(16.dp))
             PlanToggle(postpaid) { postpaid = it }
             Keypad(
