@@ -176,15 +176,11 @@ fun NumberScreen(
                     }
                     .semantics { customActions = listOf(CustomAccessibilityAction("Paste") { paste(); true }) },
             )
-            // Only a wrong number, or the reminder to check a scanned one: the chips sit right under the number.
-            val note = when {
-                valid -> if (crop != null) "Check every digit against the photo." else null
-                number.length == 11 -> "That isn't a mobile number. It should start with 013 to 019."
-                else -> null
-            }
-            if (note != null) {
+            // Only a wrong number: the chips sit right under the number.
+            val wrong = !valid && number.length == 11
+            if (wrong) {
                 Spacer(Modifier.height(10.dp))
-                Text(note, style = Type.label, color = if (valid) t.inkSoft else t.error)
+                Text("That isn't a mobile number. It should start with 013 to 019.", style = Type.label, color = t.error)
             }
             if (crop == null) {
                 FlowRow(
@@ -196,9 +192,9 @@ fun NumberScreen(
                     if (onScan != null) Chip(AppIcons.Scan, "Scan") { onScan() }
                 }
             }
-            // The note's room, kept below the chips when there's no note: the chips move up to the number,
-            // and Add reference (or its field) stays where it was.
-            if (takesReference && note == null) {
+            // The wrong-number line's room, kept below the chips when it isn't showing: the chips move up to
+            // the number, and Add reference (or its field) stays where it was.
+            if (takesReference && !wrong) {
                 Spacer(Modifier.height(10.dp + with(LocalDensity.current) { Type.label.lineHeight.toDp() }))
             }
             if (takesReference && !showReference) {
