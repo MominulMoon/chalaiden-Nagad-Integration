@@ -23,7 +23,6 @@ No internet? A friend can send the app with **⋮ → Share Chalaiden** over Qui
 Setup asks for phone access, your bKash SIM, and how Chalaiden should answer bKash:
 
 - **Automatic** *(best for most people)*: turns on one Accessibility setting; no root needed.
-- **Guided mode** *(under Advanced options)*: works on any phone. You type into bKash's own box with Chalaiden's helper.
 - **Shizuku or Root** *(under Advanced options)*: other automatic options if you already use them.
 
 ## How a payment goes
@@ -34,7 +33,7 @@ If you want to skip typing your PIN, turn on **One Tap** (**⋮ → One Tap**) t
 
 ## Safety and privacy
 
-- **No account, no history.** Nothing about your payments is saved.
+- **No account.** Payments you make are listed in **History** on your phone only, never sent anywhere; clear them any time.
 - **Your PIN never leaves your phone except to bKash.** Normally you type it each time; with One Tap, it stays locked to your fingerprint.
 - **Works offline.** Card scanning stays on your phone. Internet is only used to check for updates.
 
@@ -44,7 +43,7 @@ If you want to skip typing your PIN, turn on **One Tap** (**⋮ → One Tap**) t
 
 **Is it from bKash?** No. Chalaiden is an independent, open-source app.
 
-**What if bKash blocks Automatic?** Open **⋮ → Setup → Advanced options**, switch to **Guided mode** or **Shizuku**, and turn Chalaiden off in Accessibility settings.
+**What if bKash blocks Automatic?** Open **⋮ → Setup → Advanced options**, switch to **Shizuku** or **Root**, and turn Chalaiden off in Accessibility settings.
 
 ## For developers
 

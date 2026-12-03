@@ -230,6 +230,12 @@ class Prefs(context: Context) {
 }
 
 /** The ways Chalaiden can answer bKash's menu. Any one is enough. */
+/**
+ * Guided mode is switched off: its code stays, but Setup doesn't offer it, a saved choice of it counts as no
+ * choice, and Chalaiden's keyboard isn't registered (see the manifest). Turn both back on together.
+ */
+const val GUIDED_MODE = false
+
 enum class Method {
     /** Automatic, with root. */
     Root,

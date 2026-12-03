@@ -54,9 +54,11 @@
             <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/file_paths" />
         </provider>
 
-        <!-- Guided mode's keyboard: types bKash replies into the USSD box, and hands back for the PIN. -->
+        <!-- Guided mode's keyboard: types bKash replies into the USSD box, and hands back for the PIN.
+             Disabled while Guided mode is off (GUIDED_MODE in Dialer.kt): not listed as a keyboard at all. -->
         <service
             android:name=".keyboard.KeyboardService"
+            android:enabled="false"
             android:exported="true"
             android:label="@string/keyboard_name"
             android:permission="android.permission.BIND_INPUT_METHOD">

@@ -92,6 +92,7 @@ import com.chalaiden.app.ussd.Dialer
 import com.chalaiden.app.ussd.FlowKind
 import com.chalaiden.app.ussd.Flows
 import com.chalaiden.app.ussd.Operator
+import com.chalaiden.app.ussd.GUIDED_MODE
 import com.chalaiden.app.ussd.Method
 import com.chalaiden.app.ussd.Outcome
 import com.chalaiden.app.ussd.GuideSession
@@ -305,7 +306,7 @@ class MainActivity : FragmentActivity() {
      * What the automatic driver runs on: the way the user chose in Setup, if it works; with no choice yet,
      * root first, then Shizuku, then the accessibility service. Null means guided mode or setup.
      */
-    private fun backend(): Backend? = when (prefs.method) {
+    private fun backend(): Backend? = when (prefs.method.takeUnless { it == Method.Guided && !GUIDED_MODE }) {
         Method.Root -> Backend.Root.takeIf { rootOk }
         Method.Shizuku -> Backend.Shizuku.takeIf { shizukuOk }
         Method.Accessibility -> Backend.Accessibility.takeIf { a11yOk }
@@ -324,7 +325,7 @@ class MainActivity : FragmentActivity() {
         Backend.Root -> Method.Root
         Backend.Shizuku -> Method.Shizuku
         Backend.Accessibility -> Method.Accessibility
-        null -> Method.Guided.takeIf { prefs.method == Method.Guided }
+        null -> Method.Guided.takeIf { GUIDED_MODE && prefs.method == Method.Guided }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -463,7 +464,7 @@ class MainActivity : FragmentActivity() {
         checkSetup {
             when {
                 phoneReady() && backend() != null -> run(flow)
-                phoneReady() && prefs.method == Method.Guided -> startGuided(flow)
+                phoneReady() && GUIDED_MODE && prefs.method == Method.Guided -> startGuided(flow)
                 else -> push(Screen.Setup(then = flow))
             }
         }
