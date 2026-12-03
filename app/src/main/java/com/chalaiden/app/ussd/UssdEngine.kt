@@ -57,7 +57,9 @@ sealed interface RunState {
  * After the PIN is sent nothing is ever answered automatically again.
  */
 class UssdEngine(val flow: UssdFlow, private val clock: () -> Long = System::currentTimeMillis) {
-    var state: RunState = RunState.Working(0, "Opening bKash menu")
+    private val service get() = flow.provider.label
+
+    var state: RunState = RunState.Working(0, "Opening ${flow.provider.label} menu")
         private set
 
     private var lastHandled: Dialog? = null
@@ -90,8 +92,8 @@ class UssdEngine(val flow: UssdFlow, private val clock: () -> Long = System::cur
         return when (val s = state) {
             is RunState.Working -> advance(s.stepIndex, dialog).also { if (it is Action.Reply) answered += dialog.textOrEmpty() }
             is RunState.AwaitingPin -> {
-                // A new dialog while we wait for the PIN means bKash dropped the session.
-                finish(textOf(dialog).let { Outcome.Failed(it.ifBlank { "bKash's menu timed out." }, pinSent = false, fromBkash = it.isNotBlank()) })
+                // A new dialog while we wait for the PIN means the service dropped the session.
+                finish(textOf(dialog).let { Outcome.Failed(it.ifBlank { "$service's menu timed out." }, pinSent = false, fromBkash = it.isNotBlank()) })
                 if (dialog is Dialog.Prompt) Action.Cancel else Action.Dismiss
             }
             RunState.Confirming -> {
@@ -140,19 +142,19 @@ class UssdEngine(val flow: UssdFlow, private val clock: () -> Long = System::cur
         return Action.Cancel
     }
 
-    /** A reply (the PIN included) could not be typed because the USSD field was gone. Nothing reached bKash. */
+    /** A reply (the PIN included) could not be typed because the USSD field was gone. Nothing reached the service. */
     fun onReplyUndelivered() {
         if (state is RunState.Finished) return
-        finish(Outcome.Failed("bKash closed the menu before Chalaiden could answer. Nothing was sent.", pinSent = false, fromBkash = false))
+        finish(Outcome.Failed("$service closed the menu before Chalaiden could answer. Nothing was sent.", pinSent = false, fromBkash = false))
     }
 
     /** The phone app's window went away without a final message. */
     fun onSessionLost() {
         when (state) {
             is RunState.Working, is RunState.AwaitingPin ->
-                finish(Outcome.Failed("bKash's menu closed before your PIN was sent.", pinSent = false, fromBkash = false))
+                finish(Outcome.Failed("$service's menu closed before your PIN was sent.", pinSent = false, fromBkash = false))
             RunState.Confirming ->
-                finish(Outcome.Unknown("bKash didn't reply after the PIN."))
+                finish(Outcome.Unknown("$service didn't reply after the PIN."))
             is RunState.Finished, RunState.Ready -> Unit
         }
     }
@@ -184,7 +186,13 @@ class UssdEngine(val flow: UssdFlow, private val clock: () -> Long = System::cur
                 Action.Reply(option)
             }
             is Step.Answer -> {
-                if (!step.prompt.containsMatchIn(Prompt.lastLine(text))) return mismatch(text)
+                if (!step.prompt.containsMatchIn(Prompt.lastLine(text))) {
+                    if (step.optional) {
+                        moveTo(index + 1)
+                        return advance(index + 1, dialog)
+                    }
+                    return mismatch(text)
+                }
                 moveTo(index + 1)
                 Action.Reply(step.value)
             }
@@ -206,7 +214,15 @@ class UssdEngine(val flow: UssdFlow, private val clock: () -> Long = System::cur
         val p = pin ?: return Action.None
         val details = Prompt.details(text).associate { (k, v) -> k.lowercase() to v }
         flow.recipient?.let { want ->
-            if (digits(details["to"]) != digits(want)) return mismatch(text)
+            val recipient = details["to"]
+                ?: details["merchant"]
+                ?: details["receiver"]
+                ?: details["uddokta"]
+                ?: details["agent"]
+                ?: details["account"]
+                ?: details["number"]
+                ?: details["mobile"]
+            if (digits(recipient) != digits(want)) return mismatch(text)
         }
         flow.amount?.let { want ->
             // An amount that can't be read never matches, not even a summary whose amount can't be read either.
@@ -214,7 +230,8 @@ class UssdEngine(val flow: UssdFlow, private val clock: () -> Long = System::cur
             if (amountOf(details["amount"]) != wanted) return mismatch(text)
         }
         // A fee Chalaiden can't read is shown too, rather than taken as free.
-        val fee = (details["fee"] ?: details["charge"])?.takeIf { amountOf(it).let { a -> a == null || a > 0.0 } }
+        val fee = (details["fee"] ?: details["charge"] ?: details["cost"])
+            ?.takeIf { amountOf(it).let { a -> a == null || a > 0.0 } }
         if (fee != null) {
             state = RunState.AwaitingPin(Prompt.details(text), clock(), feeToConfirm = fee)
             return Action.None
@@ -244,11 +261,11 @@ class UssdEngine(val flow: UssdFlow, private val clock: () -> Long = System::cur
         state = RunState.Working(index, labelFor(index))
     }
 
-    /** A sometimes-asked pick takes the next step's words: most menus skip it, so naming it would mislead. */
+    /** A sometimes-asked step takes the next step's words: most menus skip it, so naming it would mislead. */
     private fun labelFor(index: Int): String = when (val step = flow.steps[index]) {
         is Step.Pick -> if (step.optional && index + 1 < flow.steps.size) labelFor(index + 1) else "Choosing ${step.label}"
-        is Step.Answer -> step.describe
-        Step.Pin -> "Waiting for bKash to confirm"
+        is Step.Answer -> if (step.optional && index + 1 < flow.steps.size) labelFor(index + 1) else step.describe
+        Step.Pin -> "Waiting for $service to confirm"
     }
 
     private fun mismatch(text: String, menuMissing: Boolean = false): Action {
