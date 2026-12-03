@@ -105,7 +105,8 @@ object AppIcons {
         "recharge",
         "M3.5 4.5a2 2 0 0 1 2-2h5a2 2 0 0 1 2 2v15a2 2 0 0 1-2 2h-5a2 2 0 0 1-2-2z",
         "M7 18h2",
-        "M21 11.5h-6.5M17.5 8.5l-3 3 3 3",
+        // A clear gap between the arrow's tip and the phone's edge, so they don't join at 24dp.
+        "M22 11.5h-6M19 8.5l-3 3 3 3",
     )
 
     /** Clock hands with an arrow turning back round them: History. Lucide's "history" (ISC). */

@@ -59,7 +59,7 @@ object History {
         .getOrDefault(emptyList()).also { _items.value = it }
 
     /** Kept at most; the oldest go first. Every add rewrites the file, so it stays small. */
-    private const val LIMIT = 500
+    const val LIMIT = 500
 
     /** Adds [t] unless it's already there (the same TrxID), and saves. */
     @Synchronized

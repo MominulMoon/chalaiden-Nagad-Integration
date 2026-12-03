@@ -38,6 +38,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.chalaiden.app.ui.components.AppIcons
@@ -48,6 +49,7 @@ import com.chalaiden.app.ui.components.pressScale
 import com.chalaiden.app.ui.theme.Type
 import com.chalaiden.app.ui.theme.tokens
 import com.chalaiden.app.ussd.FlowKind
+import com.chalaiden.app.ussd.History
 import com.chalaiden.app.ussd.Transaction
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -96,6 +98,11 @@ fun HistoryScreen(items: List<Transaction>, onOpen: (Transaction) -> Unit, onCle
                 itemsIndexed(rows, key = { i, tx -> "$day-$i-${tx.at}-${tx.trxId}" }) { _, tx -> TransactionRow(tx) { onOpen(tx) } }
             }
             item(key = "clear") {
+                // The oldest go once the list is full: said, so a missing old receipt isn't taken for a missing payment.
+                if (items.size >= History.LIMIT) Text(
+                    "Only the latest ${History.LIMIT} are kept on this phone.", style = Type.label, color = t.inkSoft,
+                    textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 24.dp),
+                )
                 Box(Modifier.fillMaxWidth().padding(top = 24.dp), contentAlignment = Alignment.Center) {
                     TextAction("Clear history", color = t.inkSoft) { confirmClear = true }
                 }
@@ -118,10 +125,9 @@ private fun TransactionRow(tx: Transaction, onClick: () -> Unit) {
     val t = tokens
     val press = remember { MutableInteractionSource() }
     val amount = "%,d".format(tx.amount.toLongOrNull() ?: 0)
-    // Non-breaking spaces, so a long line wraps before the number, never inside it; the operator comes after.
-    val number = spaced(tx.number, tx.groups ?: PhoneGroups).replace(' ', '\u00A0')
+    val number = spaced(tx.number, tx.groups ?: PhoneGroups)
     val time = SimpleDateFormat("h:mm a", Locale.ENGLISH).format(Date(tx.at))
-    val to = tx.operator?.let { "$number · ${it.label}" } ?: number
+    val to = tx.operator?.let { "$number, ${it.label}" } ?: number
     Row(
         Modifier.fillMaxWidth().heightIn(min = 64.dp).pressScale(press, 0.98f).clip(RoundedCornerShape(16.dp))
             .clickable(interactionSource = press, indication = LocalIndication.current, role = Role.Button, onClickLabel = "Open receipt", onClick = onClick)
@@ -135,7 +141,9 @@ private fun TransactionRow(tx: Transaction, onClick: () -> Unit) {
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(titleFor(tx), style = Type.body, color = t.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(to, style = Type.label, color = t.inkSoft, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            // The number alone on its line, so it never wraps at a normal text size; a recharge's operator under it.
+            Text(number, style = Type.label, color = t.inkSoft, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            tx.operator?.let { Text(it.label, style = Type.label, color = t.inkSoft, maxLines = 1, overflow = TextOverflow.Ellipsis) }
         }
         Spacer(Modifier.width(12.dp))
         Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
