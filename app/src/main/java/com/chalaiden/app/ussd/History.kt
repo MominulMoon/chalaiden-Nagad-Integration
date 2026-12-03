@@ -58,23 +58,33 @@ object History {
     fun load(context: Context): List<Transaction> = _items.value ?: runCatching { decode(file(context).readText()) }
         .getOrDefault(emptyList()).also { _items.value = it }
 
+    /** Kept at most; the oldest go first. Every add rewrites the file, so it stays small. */
+    private const val LIMIT = 500
+
     /** Adds [t] unless it's already there (the same TrxID), and saves. */
     @Synchronized
     fun add(context: Context, t: Transaction) {
         val now = load(context)
         if (t.trxId != null && now.any { it.trxId == t.trxId }) return
-        save(context, listOf(t) + now)
+        save(context, (listOf(t) + now).take(LIMIT))
     }
 
     @Synchronized
     fun clear(context: Context) = save(context, emptyList())
 
+    /**
+     * Shown at once, whether or not the disk takes it: a transaction bKash confirmed is better listed for
+     * this session than lost from view. Written aside and moved over, so a crash mid-write can't leave half
+     * a file; if the move fails, written in place; a clear that can't write deletes the file instead.
+     */
     private fun save(context: Context, list: List<Transaction>) {
         _items.value = list
         val f = file(context)
-        // Written aside, then moved over: a crash mid-write can't leave a half file.
         val tmp = File(f.path + ".tmp")
-        runCatching { tmp.writeText(encode(list)); tmp.renameTo(f) }
+        val json = encode(list)
+        val saved = runCatching { tmp.writeText(json); tmp.renameTo(f) || run { f.writeText(json); tmp.delete(); true } }
+            .getOrDefault(false)
+        if (!saved && list.isEmpty()) runCatching { f.delete() }
     }
 
     internal fun encode(list: List<Transaction>): String = JSONArray(list.map { t ->

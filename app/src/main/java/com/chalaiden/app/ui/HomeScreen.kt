@@ -16,12 +16,13 @@ import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.pager.HorizontalPager
 import kotlinx.coroutines.delay
+import android.view.accessibility.AccessibilityManager
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.platform.LocalContext
@@ -105,7 +106,7 @@ import com.chalaiden.app.R
 import com.chalaiden.app.ui.components.AppIcons
 import com.chalaiden.app.ui.components.SimMark
 import com.chalaiden.app.ui.components.ActionTile
-import com.chalaiden.app.ui.components.ActionRow
+import com.chalaiden.app.ui.components.ActionDisc
 import com.chalaiden.app.ui.theme.Type
 import com.chalaiden.app.ui.theme.tokens
 import com.chalaiden.app.ussd.Sim
@@ -137,10 +138,29 @@ fun HomeScreen(
     /** Which of the [HomeDesign]s is up top, and where a swipe to another one is kept. */
     design: Int = 0,
     onDesign: (Int) -> Unit = {},
+    /** Move to the second design once by itself, so the user learns a swipe changes it (third open, see Prefs). */
+    hintDesign: Boolean = false,
+    onHinted: () -> Unit = {},
 ) {
     val t = tokens
+    val context = LocalContext.current
     val pager = rememberPagerState(initialPage = design.coerceIn(0, HomeDesign.entries.lastIndex)) { HomeDesign.entries.size }
     LaunchedEffect(pager) { snapshotFlow { pager.settledPage }.collect(onDesign) }
+    LaunchedEffect(Unit) {
+        if (!hintDesign) return@LaunchedEffect
+        val talkBack = context.getSystemService(AccessibilityManager::class.java)?.isTouchExplorationEnabled == true
+        // Already on another design (they found the swipe), or no swiping to learn: counted as shown.
+        if (pager.currentPage != 0 || talkBack) return@LaunchedEffect onHinted()
+        // After the chat's entrance (about 2.8 s), so the move doesn't cut its reply off. Leaving Home in the
+        // meantime cancels this, and it waits for the next visit.
+        val still = animationsOff(context)
+        delay(if (still) 800 else 3200)
+        if (pager.currentPage != 0 || pager.isScrollInProgress) return@LaunchedEffect onHinted()
+        // Marked before it moves: a process killed mid-move doesn't show it again. It stays on the second
+        // design, which becomes the one Home opens on, as a swipe would make it.
+        onHinted()
+        if (still) pager.scrollToPage(1) else pager.animateScrollToPage(1, animationSpec = tween(600, easing = FastOutSlowInEasing))
+    }
     // One stack, top down: the brand (and anything needing attention), then the actions straight under it.
     // Scrolls only when text is very large.
     Box(Modifier.fillMaxSize().background(t.bg).systemBarsPadding()) {
@@ -173,9 +193,7 @@ fun HomeScreen(
                         }
                     }
                 }
-                Spacer(Modifier.height(16.dp))
-                PageDots(pager.currentPage, HomeDesign.entries.size, Modifier.padding(horizontal = 20.dp))
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(20.dp))
                 Column(Modifier.padding(horizontal = 20.dp)) {
                     if (keyboardOff) {
                         // A session was cut off before it could switch the keyboards back on, and no root or Shizuku
@@ -192,7 +210,7 @@ fun HomeScreen(
                 // dialled on; a tap moves to the next.
                 if (sims.size > 1) {
                     SimPill(sims, simId, onSelectSim)
-                    Spacer(Modifier.height(24.dp))
+                    Spacer(Modifier.height(16.dp))
                 }
                 // Four large blocks, two by two, right under the brand. Pay opens the scanner, which can switch to typing the number.
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -204,10 +222,18 @@ fun HomeScreen(
                         ActionTile(AppIcons.CashOut, "Cash out", modifier = Modifier.weight(1f).fillMaxHeight(), onClick = onCashOut)
                         ActionTile(AppIcons.Taka, "Balance", modifier = Modifier.weight(1f).fillMaxHeight(), onClick = onBalance)
                     }
-                    // Under the four, flat, so they keep their size: these are used less than paying.
-                    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        ActionRow(AppIcons.Recharge, "Recharge", Modifier.weight(1f).fillMaxHeight(), onClick = onRecharge)
-                        ActionRow(AppIcons.History, "History", Modifier.weight(1f).fillMaxHeight(), onClick = onHistory)
+                }
+                // Used less than the four, so smaller: round discs four to a row, with room for more later. No
+                // heading over them: the step down in size says it, and it keeps them above the fold.
+                Spacer(Modifier.height(20.dp))
+                val more = listOf(
+                    Triple(AppIcons.Recharge, "Recharge", onRecharge),
+                    Triple(AppIcons.History, "History", onHistory),
+                )
+                more.chunked(4).forEach { row ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        row.forEach { (icon, label, go) -> ActionDisc(icon, label, Modifier.weight(1f), onClick = go) }
+                        repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
                     }
                 }
                 Spacer(Modifier.height(24.dp))
@@ -218,18 +244,6 @@ fun HomeScreen(
 
 /** The designs Home's brand can wear. Kept by position in [com.chalaiden.app.ussd.Prefs.homeDesign]: add new ones at the end. */
 enum class HomeDesign { Chat, BigType }
-
-/** Which design is showing: a short pill for the current one, dots for the rest. */
-@Composable
-private fun PageDots(current: Int, count: Int, modifier: Modifier = Modifier) {
-    val t = tokens
-    Row(modifier.clearAndSetSemantics { }, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        repeat(count) { i ->
-            val w by animateDpAsState(if (i == current) 18.dp else 6.dp, tween(220), label = "dot")
-            Box(Modifier.height(6.dp).width(w).clip(CircleShape).background(if (i == current) t.ink else t.line))
-        }
-    }
-}
 
 private fun animationsOff(context: android.content.Context) =
     Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f

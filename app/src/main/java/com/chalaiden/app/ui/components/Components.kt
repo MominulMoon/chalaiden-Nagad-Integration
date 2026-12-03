@@ -197,13 +197,13 @@ fun ActionTile(icon: ImageVector, label: String, primary: Boolean = false, modif
     val ink = if (primary) t.bg else t.ink
     val shape = RoundedCornerShape(24.dp)
     Column(
-        modifier.heightIn(min = 112.dp).pressScale(press, 0.97f).clip(shape).background(if (primary) t.ink else t.surface)
+        modifier.heightIn(min = 100.dp).pressScale(press, 0.97f).clip(shape).background(if (primary) t.ink else t.surface)
             .clickable(interactionSource = press, indication = LocalIndication.current, role = Role.Button, onClick = onClick)
             .padding(18.dp),
         verticalArrangement = Arrangement.SpaceBetween,
     ) {
         Icon(icon, contentDescription = null, tint = ink, modifier = Modifier.size(28.dp))
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(12.dp))
         BasicText(
             label,
             style = Type.title.copy(color = ink),
@@ -214,27 +214,29 @@ fun ActionTile(icon: ImageVector, label: String, primary: Boolean = false, modif
     }
 }
 
-/** [ActionTile] laid flat across the width, for an action under the four: icon and label in a row. */
+/**
+ * A secondary action under the four tiles: a round disc holding a line icon, its label under it. The whole
+ * cell is the target. Labels wrap to two lines rather than shrink, so the user's text size is kept.
+ */
 @Composable
-fun ActionRow(icon: ImageVector, label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+fun ActionDisc(icon: ImageVector, label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val t = tokens
     val press = remember { MutableInteractionSource() }
-    Row(
-        modifier.fillMaxWidth().heightIn(min = 72.dp).pressScale(press, 0.98f).clip(RoundedCornerShape(24.dp)).background(t.surface)
-            .clickable(interactionSource = press, indication = LocalIndication.current, role = Role.Button, onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 14.dp),
-        verticalAlignment = Alignment.CenterVertically,
+    Column(
+        modifier.clip(RoundedCornerShape(16.dp))
+            .clickable(interactionSource = press, indication = null, role = Role.Button, onClick = onClick)
+            .padding(vertical = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Icon(icon, contentDescription = null, tint = t.ink, modifier = Modifier.size(26.dp))
-        Spacer(Modifier.width(12.dp))
-        // Two share a row on Home, so a long label shrinks to fit rather than being cut ("Recharg").
-        BasicText(
-            label,
-            style = Type.title.copy(color = t.ink),
-            maxLines = 1,
-            softWrap = false,
-            autoSize = TextAutoSize.StepBased(minFontSize = 10.sp, maxFontSize = Type.title.fontSize, stepSize = 0.5.sp),
-        )
+        Box(
+            Modifier.size(56.dp).pressScale(press, 0.94f).clip(CircleShape).background(t.surface)
+                .indication(press, LocalIndication.current),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(icon, contentDescription = null, tint = t.ink, modifier = Modifier.size(24.dp))
+        }
+        Spacer(Modifier.height(8.dp))
+        Text(label, style = Type.label, color = t.ink, textAlign = TextAlign.Center, maxLines = 2)
     }
 }
 

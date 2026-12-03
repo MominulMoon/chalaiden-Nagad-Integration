@@ -19,7 +19,13 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.BiasAlignment
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -59,26 +65,35 @@ fun HistoryScreen(items: List<Transaction>, onOpen: (Transaction) -> Unit, onCle
     Column(Modifier.fillMaxSize().background(t.bg).systemBarsPadding()) {
         TopBar("History", onBack)
         if (items.isEmpty()) {
-            Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 32.dp)) {
-                Text("Nothing here yet", style = Type.display, color = t.ink)
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    "Payments, money sent, cash outs and recharges you make with Chalaiden show up here once bKash confirms them.",
-                    style = Type.body, color = t.inkSoft,
-                )
+            // A little above the middle, as the result screens sit, not hung from the top over an empty page.
+            Box(Modifier.fillMaxSize().padding(horizontal = 24.dp), contentAlignment = BiasAlignment(-1f, -0.3f)) {
+                Column {
+                    Box(Modifier.size(56.dp).clip(CircleShape).background(t.surface), contentAlignment = Alignment.Center) {
+                        Icon(AppIcons.History, contentDescription = null, tint = t.ink, modifier = Modifier.size(24.dp))
+                    }
+                    Spacer(Modifier.height(20.dp))
+                    Text("Nothing here yet", style = Type.display, color = t.ink)
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        "Payments, money sent, cash outs and recharges you make with Chalaiden show up here once bKash confirms them.",
+                        style = Type.body, color = t.inkSoft,
+                    )
+                }
             }
             return@Column
         }
         val now = remember { System.currentTimeMillis() }
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 24.dp)) {
-            items.groupBy { dayOf(it.at) }.forEach { (day, rows) ->
+        val days = remember(items) { items.groupBy { dayOf(it.at) } }
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp)) {
+            days.forEach { (day, rows) ->
                 item(key = "day-$day") {
                     Text(
                         dayLabel(rows.first().at, now), style = Type.label, color = t.inkSoft,
-                        modifier = Modifier.padding(start = 4.dp, top = 20.dp, bottom = 8.dp),
+                        modifier = Modifier.padding(start = 8.dp, top = 20.dp, bottom = 8.dp).semantics { heading() },
                     )
                 }
-                items(rows, key = { "${it.at}-${it.trxId}" }) { TransactionRow(it) { onOpen(it) } }
+                // Position as well: two entries without a TrxID could share a time, and keys must be unique.
+                itemsIndexed(rows, key = { i, tx -> "$day-$i-${tx.at}-${tx.trxId}" }) { _, tx -> TransactionRow(tx) { onOpen(tx) } }
             }
             item(key = "clear") {
                 Box(Modifier.fillMaxWidth().padding(top = 24.dp), contentAlignment = Alignment.Center) {
@@ -90,22 +105,28 @@ fun HistoryScreen(items: List<Transaction>, onOpen: (Transaction) -> Unit, onCle
     if (confirmClear) ChoiceSheet(
         art = null,
         title = "Clear history?",
-        body = "This only removes the list from this phone. The transactions themselves stay done, and bKash keeps its own record of them.",
-        primary = "Clear history" to { confirmClear = false; onClear() },
-        secondary = "Keep it" to { confirmClear = false },
+        body = "This removes the list from this phone. Your transactions aren't affected, and bKash keeps its own record of them.",
+        primary = "Clear" to { confirmClear = false; onClear() },
+        secondary = "Keep" to { confirmClear = false },
         onDismiss = { confirmClear = false },
     )
 }
 
+/** What it was on the left, over who it went to; how much on the right, over when. Read out as one line. */
 @Composable
 private fun TransactionRow(tx: Transaction, onClick: () -> Unit) {
     val t = tokens
     val press = remember { MutableInteractionSource() }
     val amount = "%,d".format(tx.amount.toLongOrNull() ?: 0)
+    // Non-breaking spaces, so a long line wraps before the number, never inside it; the operator comes after.
+    val number = spaced(tx.number, tx.groups ?: PhoneGroups).replace(' ', '\u00A0')
+    val time = SimpleDateFormat("h:mm a", Locale.ENGLISH).format(Date(tx.at))
+    val to = tx.operator?.let { "$number · ${it.label}" } ?: number
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 64.dp).pressScale(press, 0.98f).clip(androidx.compose.foundation.shape.RoundedCornerShape(16.dp))
-            .clickable(interactionSource = press, indication = LocalIndication.current, role = Role.Button, onClick = onClick)
-            .padding(horizontal = 4.dp, vertical = 8.dp),
+        Modifier.fillMaxWidth().heightIn(min = 64.dp).pressScale(press, 0.98f).clip(RoundedCornerShape(16.dp))
+            .clickable(interactionSource = press, indication = LocalIndication.current, role = Role.Button, onClickLabel = "Open receipt", onClick = onClick)
+            .clearAndSetSemantics { contentDescription = "${titleFor(tx)}, $amount taka, $to, $time" }
+            .padding(horizontal = 8.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(Modifier.size(44.dp).clip(CircleShape).background(t.surface), contentAlignment = Alignment.Center) {
@@ -114,13 +135,13 @@ private fun TransactionRow(tx: Transaction, onClick: () -> Unit) {
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(titleFor(tx), style = Type.body, color = t.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(
-                "${spaced(tx.number, tx.groups ?: PhoneGroups)} · ${SimpleDateFormat("h:mm a", Locale.ENGLISH).format(Date(tx.at))}",
-                style = Type.label, color = t.inkSoft, maxLines = 1, overflow = TextOverflow.Ellipsis,
-            )
+            Text(to, style = Type.label, color = t.inkSoft, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
         Spacer(Modifier.width(12.dp))
-        Text("$amount TK", style = Type.body.copy(fontFeatureSettings = "tnum"), color = t.ink, maxLines = 1)
+        Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text("$amount TK", style = Type.body.copy(fontFeatureSettings = "tnum"), color = t.ink, maxLines = 1)
+            Text(time, style = Type.label, color = t.inkSoft, maxLines = 1)
+        }
     }
 }
 
@@ -136,7 +157,7 @@ private fun titleFor(tx: Transaction) = when (tx.kind) {
     FlowKind.Payment -> "Payment"
     FlowKind.SendMoney -> "Sent money"
     FlowKind.CashOut -> "Cash out"
-    FlowKind.Recharge -> "Recharge" + (tx.operator?.let { " · ${it.label}" } ?: "")
+    FlowKind.Recharge -> "Recharge"
     FlowKind.Balance -> "Balance"
 }
 

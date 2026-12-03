@@ -141,6 +141,11 @@ private fun ResultBody(
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         Box(Modifier.fillMaxWidth().heightIn(min = room), contentAlignment = BiasAlignment(-1f, -0.3f)) {
         Column(Modifier.fillMaxWidth().padding(vertical = 16.dp)) {
+            // From History: says it's a record, so the tick and "Paid" aren't read as a payment just made.
+            if (pastAt != null) {
+                Text("Saved receipt", style = Type.label, color = soft)
+                Spacer(Modifier.height(12.dp))
+            }
             if (badgeIn) OutcomeBadge(flow, outcome) { if (pastAt == null) haptics.performHapticFeedback(HapticFeedbackType.LongPress) }
             else Spacer(Modifier.size(64.dp))
             Spacer(Modifier.height(20.dp))

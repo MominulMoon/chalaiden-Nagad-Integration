@@ -195,10 +195,18 @@ class Prefs(context: Context) {
         get() = sp.getInt("home_design", 0)
         set(value) = sp.edit().putInt("home_design", value).apply()
 
-    /** How many times Chalaiden has been opened, counted up to 2: One Tap is offered on the second. */
+    /**
+     * How many times Chalaiden has been opened, counted up to 3: One Tap is offered on the second, and Home
+     * moves to its other design by itself on the third ([designHinted]).
+     */
     var opens: Int
         get() = sp.getInt("opens", 0)
-        set(value) = sp.edit().putInt("opens", value.coerceAtMost(2)).apply()
+        set(value) = sp.edit().putInt("opens", value.coerceAtMost(3)).apply()
+
+    /** Home has shown, once, that a swipe changes its design. */
+    var designHinted: Boolean
+        get() = sp.getBoolean("design_hinted", false)
+        set(value) = sp.edit().putBoolean("design_hinted", value).apply()
 
     /** One Tap's offer has been shown. It is shown once, ever; after that it lives in Home's ⋮ menu. */
     var oneTapOffered: Boolean

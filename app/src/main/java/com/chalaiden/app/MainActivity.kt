@@ -779,6 +779,8 @@ class MainActivity : FragmentActivity() {
                 updateAvailable = release != null,
                 design = prefs.homeDesign,
                 onDesign = { prefs.homeDesign = it },
+                hintDesign = fake == null && prefs.opens >= 3 && !prefs.designHinted,
+                onHinted = { prefs.designHinted = true },
               )
             }
             is Screen.Scan -> ScanScreen(

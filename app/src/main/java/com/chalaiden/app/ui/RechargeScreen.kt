@@ -45,6 +45,8 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -98,6 +100,8 @@ fun RechargeNumberScreen(
     LaunchedEffect(Unit) { SimNumbers.findMissing(context) }
 
     fun simName(sim: Sim) = if (sims.size > 1) "SIM ${sim.slot + 1}" else "My number"
+    // For the drawer's title: "SIM 1's number", or with one SIM "your number" (not "My number's number").
+    fun whoseNumber(sim: Sim) = if (sims.size > 1) "${simName(sim)}'s number" else "your number"
     val operator = Operator.forNumber(number)
     val valid = NumberExtractor.isValid(number)
 
@@ -132,12 +136,19 @@ fun RechargeNumberScreen(
                     Chip(
                         simName(s),
                         leading = { SimMark(s, t.ink, Modifier.size(18.dp)) },
-                        longClick = ("Change ${simName(s)}'s number" to { asking = s.subscriptionId }).takeIf { own != null },
+                        longClick = ("Change ${whoseNumber(s)}" to { asking = s.subscriptionId }).takeIf { own != null },
                     ) {
                         if (own != null) number = own else asking = s.subscriptionId
                     }
                 }
                 Chip(AppIcons.Person, "Contacts") { contact.launch(Unit) }
+            }
+            // Long-press is otherwise invisible: said once a SIM has a number to change.
+            if (sims.any { s -> (saves + found).let { simNumber(s.subscriptionId) } != null }) {
+                Text(
+                    if (sims.size > 1) "Hold a SIM to change its number" else "Hold My number to change it",
+                    style = Type.label, color = t.inkSoft, modifier = Modifier.padding(top = 8.dp, start = 4.dp),
+                )
             }
             Spacer(Modifier.height(16.dp))
             PlanToggle(postpaid) { postpaid = it }
@@ -158,7 +169,7 @@ fun RechargeNumberScreen(
         // Read once as the drawer opens: a number found while it's open fills the field but keeps "Save" to you.
         val current = remember(id) { simNumber(id) }
         SimNumberSheet(
-            simName = simName(sim),
+            whose = whoseNumber(sim),
             current = current,
             found = (saves + found).let { simNumber(id) }.takeIf { current == null },
             finding = id in finding,
@@ -198,7 +209,8 @@ private fun PlanToggle(postpaid: Boolean, onChange: (Boolean) -> Unit) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun SimNumberSheet(
-    simName: String,
+    /** "SIM 1's number", or "your number" with one SIM. */
+    whose: String,
     current: String?,
     found: String?,
     finding: Boolean,
@@ -229,7 +241,7 @@ private fun SimNumberSheet(
     ) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).navigationBarsPadding().imePadding().padding(bottom = 8.dp)) {
             Text(
-                if (current == null) "$simName's number" else "Change $simName's number",
+                if (current == null) whose.replaceFirstChar(Char::uppercase) else "Change $whose",
                 style = Type.display.copy(fontSize = 26.sp, lineHeight = 31.sp), color = t.ink,
             )
             Spacer(Modifier.height(8.dp))
@@ -249,7 +261,7 @@ private fun SimNumberSheet(
                 cursorBrush = SolidColor(t.accent),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone, imeAction = ImeAction.Done),
                 keyboardActions = KeyboardActions(onDone = { if (valid) close { onSave(typed) } }),
-                modifier = Modifier.fillMaxWidth().focusRequester(focus)
+                modifier = Modifier.fillMaxWidth().focusRequester(focus).semantics { contentDescription = whose.replaceFirstChar(Char::uppercase) }
                     .clip(RoundedCornerShape(16.dp)).background(t.raised).padding(16.dp),
                 decorationBox = { inner ->
                     if (typed.isEmpty()) Text("01XXXXXXXXX", style = Type.title, color = t.inkSoft)

@@ -97,19 +97,20 @@ object AppIcons {
         moveTo(4f, 16f); lineTo(9f, 11f); lineTo(14f, 16f); moveTo(13f, 14f); lineTo(15.5f, 11.5f); lineTo(20f, 16f)
     }
 
-    /** A phone with a bolt across it: Mobile recharge. */
+    /** A phone with a plus on its screen: credit added to it, Mobile recharge. */
     val Recharge = svg(
         "recharge",
-        "M8.5 2.5h7a2 2 0 0 1 2 2v15a2 2 0 0 1-2 2h-7a2 2 0 0 1-2-2v-15a2 2 0 0 1 2-2z",
-        "M12.8 7 10.5 12h3l-2.3 5",
+        "M8.5 2.5h7A2.5 2.5 0 0 1 18 5v14a2.5 2.5 0 0 1-2.5 2.5h-7A2.5 2.5 0 0 1 6 19V5a2.5 2.5 0 0 1 2.5-2.5z",
+        "M12 8v5M9.5 10.5h5",
+        "M10.5 18h3",
     )
 
-    /** A slip with a torn edge and two lines: History, the receipts kept on the phone. */
+    /** Clock hands with an arrow turning back round them: History. Lucide's "history" (ISC). */
     val History = svg(
         "history",
-        "M6.5 3h11v17.5l-1.83-1.25-1.84 1.25-1.83-1.25-1.83 1.25-1.84-1.25-1.83 1.25z",
-        "M9.5 8.5h5",
-        "M9.5 12.5h5",
+        "M3 12a9 9 0 1 0 9-9a9.75 9.75 0 0 0-6.74 2.74L3 8",
+        "M3 3v5h5",
+        "M12 7v5l4 2",
     )
 
     val Person = stroke("person") {
