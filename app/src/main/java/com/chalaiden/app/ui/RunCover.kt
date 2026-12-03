@@ -11,18 +11,9 @@ import android.provider.Settings
 import android.util.DisplayMetrics
 import android.view.Gravity
 import android.view.WindowManager
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.consumeWindowInsets
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.systemBars
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.unit.dp
-import com.chalaiden.app.ui.theme.tokens
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
@@ -127,12 +118,17 @@ object RunCover {
         // An accessibility overlay sits above the system bars and is told of no insets, so RunOverlay's
         // own bar padding comes out as zero and the screen jumped up by the status bar's height
         // (OnePlus CPH2767, Android 16, 2026-11-23). It is padded here by the bars' real sizes instead.
-        // Being above the status bar, it also painted over the clock and icons once it faded in; so it
-        // starts just below the status bar, which stays visible over the activity's copy of this screen.
+        // Being above the status bar, it covers the clock and icons too, on purpose. Each time the phone's USSD
+        // dialog comes up it takes focus: its dim greys the strip and the icons turn white, then back as
+        // Chalaiden's activity gets focus again, a blink on every step of the walk (vivo V2445A and OnePlus
+        // CPH2767, light mode, 2026-12-03). Dark mode hid that, but is covered too, so both look the same.
         val bars = service?.let(::barSizes)
+        val overBar = bars != null
         val density = context.resources.displayMetrics.density
         fun dp(px: Int) = (px / density).dp
-        val padding = bars?.let { PaddingValues(start = dp(it.left), end = dp(it.right), bottom = dp(it.bottom)) }
+        val padding = bars?.let {
+            PaddingValues(start = dp(it.left), top = if (overBar) dp(it.top) else 0.dp, end = dp(it.right), bottom = dp(it.bottom))
+        }
         val o = CoverOwner().also { it.start() }
         val v = ComposeView(windowContext).apply {
             setViewTreeLifecycleOwner(o)
@@ -142,14 +138,7 @@ object RunCover {
                     val visible = remember { MutableTransitionState(false) }
                     visible.targetState = shown.value
                     AnimatedVisibility(visible, enter = fadeIn(tween(FADE_MILLIS)), exit = fadeOut(tween(FADE_MILLIS))) {
-                        if (padding == null) {
-                            RunOverlay()
-                        } else {
-                            // Consumed, so a phone that does report insets here doesn't get them twice.
-                            Box(Modifier.fillMaxSize().background(tokens.bg).padding(padding).consumeWindowInsets(WindowInsets.systemBars)) {
-                                RunOverlay()
-                            }
-                        }
+                        RunOverlay(bars = padding)
                     }
                 }
             }
@@ -162,13 +151,13 @@ object RunCover {
         val wm = windowContext.getSystemService(WindowManager::class.java)
         val params = WindowManager.LayoutParams(
             WindowManager.LayoutParams.MATCH_PARENT,
-            bars?.let { screenHeight(wm) - it.top } ?: WindowManager.LayoutParams.MATCH_PARENT,
+            bars?.let { screenHeight(wm) - if (overBar) 0 else it.top } ?: WindowManager.LayoutParams.MATCH_PARENT,
             type,
             flags,
             PixelFormat.TRANSLUCENT, // so it can fade over the activity
         ).apply {
             gravity = Gravity.TOP
-            if (bars != null) y = bars.top
+            if (bars != null && !overBar) y = bars.top
             layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
             // Overlays stop short of the system bars by default, and the phone's dialogs showed through
             // the navigation bar strip as they slid in and out. Cover the whole screen instead; the

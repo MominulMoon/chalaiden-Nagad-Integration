@@ -395,6 +395,8 @@ adb shell settings get secure default_input_method
 | vivo | bKash's text is in `com.android.phone:id/alertTitle` | `Prompt.MESSAGE_IDS` (after the stock ids) |
 | vivo | Buttons carry `android:id/button1/2` inside `VButton` with `vbutton_title` text, but `findAccessibilityNodeInfosByViewId` returns nothing | `PhoneDialog.press()` tree-walk fallback |
 | vivo | `dumpsys window` lists an extra display first whose focus is always null | `DumpScreen.FOCUS` greps every display |
+| vivo (V2445A, OriginOS 5, 2026-12-03) | Swiping Chalaiden away in recents force-stops it (`am_kill … single-cleaner`), even when locked there, and the phone then clears it from `enabled_accessibility_services`. Release and debug builds alike; updates and plain restarts keep it | Nothing an app can do without root or Shizuku; the user turns Automatic on again |
+| Any phone in light mode (seen on vivo and OnePlus, 2026-12-03) | Each USSD dialog takes focus for a moment: its dim greys the status bar strip and the icons turn white, a blink on every step | `RunCover`: the accessibility cover covers the status bar too, in both themes so they look the same |
 | vivo | The SIM picker is `com.android.server.telecom` | Noted; Chalaiden passes the chosen SIM |
 | Banglalink SIM (seen on vivo) | bKash menu lines have no space: `9.My bKash` | `Prompt.menuLine` |
 | Xiaomi / Redmi (REDMI Turbo 4 Pro, Android 17, HyperOS 4) | bKash's text is in `com.android.phone:id/ussd_message`, under a `title` that says "Carrier info". With no known id, the title outran "Enter PIN:" in the longest-text fallback | `Prompt.MESSAGE_IDS` |
