@@ -11,18 +11,9 @@ import android.provider.Settings
 import android.util.DisplayMetrics
 import android.view.Gravity
 import android.view.WindowManager
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.consumeWindowInsets
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.systemBars
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.unit.dp
-import com.chalaiden.app.ui.theme.tokens
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
@@ -147,14 +138,7 @@ object RunCover {
                     val visible = remember { MutableTransitionState(false) }
                     visible.targetState = shown.value
                     AnimatedVisibility(visible, enter = fadeIn(tween(FADE_MILLIS)), exit = fadeOut(tween(FADE_MILLIS))) {
-                        if (padding == null) {
-                            RunOverlay()
-                        } else {
-                            // Consumed, so a phone that does report insets here doesn't get them twice.
-                            Box(Modifier.fillMaxSize().background(tokens.bg).padding(padding).consumeWindowInsets(WindowInsets.systemBars)) {
-                                RunOverlay()
-                            }
-                        }
+                        RunOverlay(bars = padding)
                     }
                 }
             }

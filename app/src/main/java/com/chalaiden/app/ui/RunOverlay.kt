@@ -19,6 +19,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.systemBars
+import com.chalaiden.app.ui.beam.PulseBeam
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
@@ -88,43 +93,50 @@ object PinEntry {
  * answer. Drawn by the activity and by the cover ([RunCover]) above the phone's USSD dialogs.
  */
 @Composable
-fun RunOverlay() {
+fun RunOverlay(bars: PaddingValues? = null) {
     val snap by UssdSession.current.collectAsState()
-    val t = tokens
     val s = snap
     val shown by StepReplay.shown.collectAsState()
     // A payment that went through still finishes ticking off its steps before this gives way.
-    if (s == null || (s.state is RunState.Finished && StepReplay.caughtUp(s, shown))) {
-        // Between the end of a session and the phone's last dialog closing (or a trailing bKash prompt).
-        Box(Modifier.fillMaxSize().background(t.bg).systemBarsPadding()) { Waiting("Closing the bKash menu…") }
-        return
+    val closing = s == null || (s.state is RunState.Finished && StepReplay.caughtUp(s, shown))
+    Box(Modifier.fillMaxSize().background(tokens.bg)) {
+        // [bars] is the run cover's: its window is told of no insets, so it passes the bars' real sizes.
+        val padded = bars?.let { Modifier.padding(it).consumeWindowInsets(WindowInsets.systemBars) } ?: Modifier
+        Box(Modifier.fillMaxSize().then(padded).systemBarsPadding()) {
+            // Between the end of a session and the phone's last dialog closing (or a trailing bKash prompt).
+            if (s == null || closing) Waiting("Closing the bKash menu…") else RunSteps(s, shown)
+        }
+        // Round the screen's edge, outside the bars' padding, while bKash's menu is walked with the PIN in.
+        PulseBeam(active = s != null && !closing && s.confirmed, Modifier.matchParentSize())
     }
+}
+
+@Composable
+private fun RunSteps(s: UssdSession.Snapshot, shown: Int?) {
     val phase = when {
         !s.confirmed -> Phase.Pin
         !StepReplay.caughtUp(s, shown) -> Phase.Progress
         (s.state as? RunState.AwaitingPin)?.feeToConfirm != null -> Phase.Fee
         else -> Phase.Confirming
     }
-    Box(Modifier.fillMaxSize().background(t.bg).systemBarsPadding()) {
-        Column(Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 20.dp)) {
-            Header(s.flow, running = s.confirmed)
-            Spacer(Modifier.height(24.dp))
-            AnimatedContent(
-                targetState = phase,
-                transitionSpec = {
-                    (fadeIn(tween(200, delayMillis = 50)) + slideInVertically(tween(260)) { it / 14 })
-                        .togetherWith(fadeOut(tween(140)))
-                },
-                label = "run",
-                modifier = Modifier.weight(1f),
-            ) { p ->
-                when (p) {
-                    Phase.Pin -> PinStep(s.flow)
-                    // Before the PIN has gone, Cancel stops it; after, it would only leave the outcome unknown.
-                    Phase.Progress -> Progress(s.flow, shown ?: 0, cancellable = s.state is RunState.Working || s.state is RunState.AwaitingPin)
-                    Phase.Fee -> (s.state as? RunState.AwaitingPin)?.let { FeeStep(s.flow, it) } ?: Waiting("")
-                    Phase.Confirming -> Waiting("Confirming with bKash…")
-                }
+    Column(Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 20.dp)) {
+        Header(s.flow, running = s.confirmed)
+        Spacer(Modifier.height(24.dp))
+        AnimatedContent(
+            targetState = phase,
+            transitionSpec = {
+                (fadeIn(tween(200, delayMillis = 50)) + slideInVertically(tween(260)) { it / 14 })
+                    .togetherWith(fadeOut(tween(140)))
+            },
+            label = "run",
+            modifier = Modifier.weight(1f),
+        ) { p ->
+            when (p) {
+                Phase.Pin -> PinStep(s.flow)
+                // Before the PIN has gone, Cancel stops it; after, it would only leave the outcome unknown.
+                Phase.Progress -> Progress(s.flow, shown ?: 0, cancellable = s.state is RunState.Working || s.state is RunState.AwaitingPin)
+                Phase.Fee -> (s.state as? RunState.AwaitingPin)?.let { FeeStep(s.flow, it) } ?: Waiting("")
+                Phase.Confirming -> Waiting("Confirming with bKash…")
             }
         }
     }
