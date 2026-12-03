@@ -60,6 +60,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.animation.animateContentSize
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.currentStateAsState
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -146,20 +149,23 @@ fun HomeScreen(
     val context = LocalContext.current
     val pager = rememberPagerState(initialPage = design.coerceIn(0, HomeDesign.entries.lastIndex)) { HomeDesign.entries.size }
     LaunchedEffect(pager) { snapshotFlow { pager.settledPage }.collect(onDesign) }
-    LaunchedEffect(Unit) {
-        if (!hintDesign) return@LaunchedEffect
+    // Only while Home is in front: the wait starts over each time it comes back (from a sheet, another app).
+    val resumed by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
+    var hinting by remember { mutableStateOf(false) } // once moving, a recomposition doesn't cut it off
+    LaunchedEffect(hinting || (hintDesign && resumed.isAtLeast(Lifecycle.State.RESUMED))) {
+        if (!hintDesign || hinting || !resumed.isAtLeast(Lifecycle.State.RESUMED)) return@LaunchedEffect
         val talkBack = context.getSystemService(AccessibilityManager::class.java)?.isTouchExplorationEnabled == true
-        // Already on another design (they found the swipe), or no swiping to learn: counted as shown.
-        if (pager.currentPage != 0 || talkBack) return@LaunchedEffect onHinted()
-        // After the chat's entrance (about 2.8 s), so the move doesn't cut its reply off. Leaving Home in the
-        // meantime cancels this, and it waits for the next visit.
-        val still = animationsOff(context)
-        delay(if (still) 800 else 3200)
+        // Already on another design (they found the swipe), or no swiping to learn, or no motion to show it
+        // with (a jump would look like a glitch): counted as shown.
+        if (pager.currentPage != 0 || talkBack || animationsOff(context)) return@LaunchedEffect onHinted()
+        // After the chat's entrance (about 2.8 s), so the move doesn't cut its reply off.
+        delay(3200)
         if (pager.currentPage != 0 || pager.isScrollInProgress) return@LaunchedEffect onHinted()
         // Marked before it moves: a process killed mid-move doesn't show it again. It stays on the second
         // design, which becomes the one Home opens on, as a swipe would make it.
+        hinting = true
         onHinted()
-        if (still) pager.scrollToPage(1) else pager.animateScrollToPage(1, animationSpec = tween(600, easing = FastOutSlowInEasing))
+        pager.animateScrollToPage(1, animationSpec = tween(600, easing = FastOutSlowInEasing))
     }
     // One stack, top down: the brand (and anything needing attention), then the actions straight under it.
     // Scrolls only when text is very large.
@@ -230,10 +236,12 @@ fun HomeScreen(
                     Triple(AppIcons.Recharge, "Recharge", onRecharge),
                     Triple(AppIcons.History, "History", onHistory),
                 )
-                more.chunked(4).forEach { row ->
+                // Two to a row with large text, so a label like "Recharge" keeps whole instead of breaking mid-word.
+                val columns = if (LocalDensity.current.fontScale > 1.15f) 2 else 4
+                more.chunked(columns).forEach { row ->
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         row.forEach { (icon, label, go) -> ActionDisc(icon, label, Modifier.weight(1f), onClick = go) }
-                        repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
+                        repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
                     }
                 }
                 Spacer(Modifier.height(24.dp))

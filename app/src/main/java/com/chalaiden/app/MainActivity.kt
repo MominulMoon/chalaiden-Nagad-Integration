@@ -779,7 +779,9 @@ class MainActivity : FragmentActivity() {
                 updateAvailable = release != null,
                 design = prefs.homeDesign,
                 onDesign = { prefs.homeDesign = it },
-                hintDesign = fake == null && prefs.opens >= 3 && !prefs.designHinted,
+                // Not under a sheet (the One Tap offer can come up on the same open), nor behind another screen.
+                hintDesign = fake == null && prefs.opens >= 3 && !prefs.designHinted && stack.lastOrNull() == Screen.Home &&
+                    !updateUp && !offering && !sharing,
                 onHinted = { prefs.designHinted = true },
               )
             }
