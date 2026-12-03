@@ -26,7 +26,6 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -38,7 +37,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.chalaiden.app.ui.components.AppIcons
@@ -70,7 +68,7 @@ fun HistoryScreen(items: List<Transaction>, onOpen: (Transaction) -> Unit, onCle
             // A little above the middle, as the result screens sit, not hung from the top over an empty page.
             Box(Modifier.fillMaxSize().padding(horizontal = 24.dp), contentAlignment = BiasAlignment(-1f, -0.3f)) {
                 Column {
-                    Box(Modifier.size(56.dp).clip(CircleShape).background(t.surface), contentAlignment = Alignment.Center) {
+                    Box(Modifier.size(56.dp).clip(RoundedCornerShape(16.dp)).background(t.surface), contentAlignment = Alignment.Center) {
                         Icon(AppIcons.History, contentDescription = null, tint = t.ink, modifier = Modifier.size(24.dp))
                     }
                     Spacer(Modifier.height(20.dp))
@@ -87,6 +85,13 @@ fun HistoryScreen(items: List<Transaction>, onOpen: (Transaction) -> Unit, onCle
         val now = remember { System.currentTimeMillis() }
         val days = remember(items) { items.groupBy { dayOf(it.at) } }
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp)) {
+            // The oldest go once the list is full: said first, so someone after an old receipt knows before scrolling.
+            if (items.size >= History.LIMIT) item(key = "cap") {
+                Text(
+                    "Only the latest ${History.LIMIT} are kept on this phone.", style = Type.label, color = t.inkSoft,
+                    modifier = Modifier.padding(start = 8.dp, top = 12.dp),
+                )
+            }
             days.forEach { (day, rows) ->
                 item(key = "day-$day") {
                     Text(
@@ -98,11 +103,6 @@ fun HistoryScreen(items: List<Transaction>, onOpen: (Transaction) -> Unit, onCle
                 itemsIndexed(rows, key = { i, tx -> "$day-$i-${tx.at}-${tx.trxId}" }) { _, tx -> TransactionRow(tx) { onOpen(tx) } }
             }
             item(key = "clear") {
-                // The oldest go once the list is full: said, so a missing old receipt isn't taken for a missing payment.
-                if (items.size >= History.LIMIT) Text(
-                    "Only the latest ${History.LIMIT} are kept on this phone.", style = Type.label, color = t.inkSoft,
-                    textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 24.dp),
-                )
                 Box(Modifier.fillMaxWidth().padding(top = 24.dp), contentAlignment = Alignment.Center) {
                     TextAction("Clear history", color = t.inkSoft) { confirmClear = true }
                 }
@@ -135,7 +135,7 @@ private fun TransactionRow(tx: Transaction, onClick: () -> Unit) {
             .padding(horizontal = 8.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.size(44.dp).clip(CircleShape).background(t.surface), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(44.dp).clip(RoundedCornerShape(13.dp)).background(t.surface), contentAlignment = Alignment.Center) {
             Icon(iconFor(tx.kind), contentDescription = null, tint = t.ink, modifier = Modifier.size(22.dp))
         }
         Spacer(Modifier.width(14.dp))

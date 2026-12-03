@@ -109,7 +109,7 @@ import com.chalaiden.app.R
 import com.chalaiden.app.ui.components.AppIcons
 import com.chalaiden.app.ui.components.SimMark
 import com.chalaiden.app.ui.components.ActionTile
-import com.chalaiden.app.ui.components.ActionDisc
+import com.chalaiden.app.ui.components.ActionSquare
 import com.chalaiden.app.ui.theme.Type
 import com.chalaiden.app.ui.theme.tokens
 import com.chalaiden.app.ussd.Sim
@@ -206,7 +206,6 @@ fun HomeScreen(
                         // is here to do it now; the user can, in Settings.
                         Callout(t.error, "Your keyboard is off", if (BuildConfig.PLAY) "Turn it back on in Settings" else "Turn it back on in Settings, or start Shizuku and reopen Chalaiden", onFixKeyboard)
                     }
-                    if (!setupDone) Callout(t.accent, "Finish setup", "So Chalaiden can answer bKash for you", onSetup)
                 }
             }
 
@@ -218,21 +217,17 @@ fun HomeScreen(
                     SimPill(sims, simId, onSelectSim)
                     Spacer(Modifier.height(16.dp))
                 }
-                // Four large blocks, two by two, right under the brand. Pay opens the scanner, which can switch to typing the number.
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        ActionTile(AppIcons.Scan, "Pay", primary = true, modifier = Modifier.weight(1f).fillMaxHeight(), onClick = onPay)
-                        ActionTile(AppIcons.Send, "Send", modifier = Modifier.weight(1f).fillMaxHeight(), onClick = onSend)
-                    }
-                    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        ActionTile(AppIcons.CashOut, "Cash out", modifier = Modifier.weight(1f).fillMaxHeight(), onClick = onCashOut)
-                        ActionTile(AppIcons.Taka, "Balance", modifier = Modifier.weight(1f).fillMaxHeight(), onClick = onBalance)
-                    }
+                // The two used most as large blocks, right under the brand. Pay opens the scanner, which can switch to typing the number.
+                Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    ActionTile(AppIcons.Scan, "Pay", primary = true, modifier = Modifier.weight(1f).fillMaxHeight(), onClick = onPay)
+                    ActionTile(AppIcons.Send, "Send", modifier = Modifier.weight(1f).fillMaxHeight(), onClick = onSend)
                 }
-                // Used less than the four, so smaller: round discs four to a row, with room for more later. No
-                // heading over them: the step down in size says it, and it keeps them above the fold.
+                // The rest smaller, four to a row, with room for more later. No heading over them: the step down
+                // in size says it.
                 Spacer(Modifier.height(20.dp))
                 val more = listOf(
+                    Triple(AppIcons.CashOut, "Cash out", onCashOut),
+                    Triple(AppIcons.Taka, "Balance", onBalance),
                     Triple(AppIcons.Recharge, "Recharge", onRecharge),
                     Triple(AppIcons.History, "History", onHistory),
                 )
@@ -240,9 +235,14 @@ fun HomeScreen(
                 val columns = if (LocalDensity.current.fontScale > 1.15f) 2 else 4
                 more.chunked(columns).forEach { row ->
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        row.forEach { (icon, label, go) -> ActionDisc(icon, label, Modifier.weight(1f), onClick = go) }
+                        row.forEach { (icon, label, go) -> ActionSquare(icon, label, Modifier.weight(1f), onClick = go) }
                         repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
                     }
+                }
+                // Under the actions, not over them: it doesn't push what the user came for down the screen.
+                if (!setupDone) {
+                    Spacer(Modifier.height(16.dp))
+                    Callout(t.accent, "Finish setup", "So Chalaiden can answer bKash for you", onSetup)
                 }
                 Spacer(Modifier.height(24.dp))
             }

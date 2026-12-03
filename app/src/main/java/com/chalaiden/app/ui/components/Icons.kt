@@ -98,15 +98,15 @@ object AppIcons {
     }
 
     /**
-     * A phone with an arrow coming into it from the side: money going to the phone, Mobile recharge. Kept
-     * narrow with the arrow outside it, so it doesn't read as a battery charging (a plus on the screen did).
+     * An arrow coming in through a phone's side: money going to the phone, Mobile recharge. A phone's own
+     * proportions and a home bar, so it doesn't read as a battery charging (a plus on a narrow body did).
      */
     val Recharge = svg(
         "recharge",
-        "M3.5 4.5a2 2 0 0 1 2-2h5a2 2 0 0 1 2 2v15a2 2 0 0 1-2 2h-5a2 2 0 0 1-2-2z",
-        "M7 18h2",
-        // A clear gap between the arrow's tip and the phone's edge, so they don't join at 24dp.
-        "M22 11.5h-6M19 8.5l-3 3 3 3",
+        // The side is open where the arrow passes through it.
+        "M9.5 8V5A1.5 1.5 0 0 1 11 3.5h7A1.5 1.5 0 0 1 19.5 5v14a1.5 1.5 0 0 1-1.5 1.5h-7A1.5 1.5 0 0 1 9.5 19v-3",
+        "M13 17h3",
+        "M3.5 12h10M10.5 9l3 3-3 3",
     )
 
     /** Clock hands with an arrow turning back round them: History. Lucide's "history" (ISC). */
@@ -184,7 +184,7 @@ object AppIcons {
                 addPath(
                     pathData = addPathNodes(it),
                     stroke = SolidColor(Color.Black),
-                    strokeLineWidth = 2.2f,
+                    strokeLineWidth = 1.7f,
                     strokeLineCap = StrokeCap.Round,
                     strokeLineJoin = StrokeJoin.Round,
                 )
@@ -194,7 +194,7 @@ object AppIcons {
     private fun stroke(name: String, block: PathBuilder.() -> Unit): ImageVector =
         ImageVector.Builder(name, 24.dp, 24.dp, 24f, 24f).path(
             stroke = SolidColor(Color.Black),
-            strokeLineWidth = 2.2f,
+            strokeLineWidth = 1.7f,
             strokeLineCap = StrokeCap.Round,
             strokeLineJoin = StrokeJoin.Round,
             pathBuilder = block,

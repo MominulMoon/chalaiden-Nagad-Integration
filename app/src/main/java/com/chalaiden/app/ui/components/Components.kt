@@ -215,11 +215,11 @@ fun ActionTile(icon: ImageVector, label: String, primary: Boolean = false, modif
 }
 
 /**
- * A secondary action under the four tiles: a round disc holding a line icon, its label under it. The whole
- * cell is the target. Labels wrap to two lines rather than shrink, so the user's text size is kept.
+ * A secondary action under the two tiles: a softly rounded square holding a line icon, its label under it.
+ * The whole cell is the target. Labels wrap to two lines rather than shrink, so the user's text size is kept.
  */
 @Composable
-fun ActionDisc(icon: ImageVector, label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+fun ActionSquare(icon: ImageVector, label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val t = tokens
     val press = remember { MutableInteractionSource() }
     Column(
@@ -229,7 +229,7 @@ fun ActionDisc(icon: ImageVector, label: String, modifier: Modifier = Modifier, 
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Box(
-            Modifier.size(56.dp).pressScale(press, 0.94f).clip(CircleShape).background(t.surface)
+            Modifier.size(56.dp).pressScale(press, 0.94f).clip(RoundedCornerShape(16.dp)).background(t.surface)
                 .indication(press, LocalIndication.current),
             contentAlignment = Alignment.Center,
         ) {
