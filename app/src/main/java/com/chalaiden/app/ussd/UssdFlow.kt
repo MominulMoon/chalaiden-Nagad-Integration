@@ -33,7 +33,7 @@ enum class Operator(
 ) {
     Grameenphone("Grameenphone", Regex("grameen", RegexOption.IGNORE_CASE), listOf("013", "017"), "47001"),
     Robi("Robi", Regex("^robi", RegexOption.IGNORE_CASE), listOf("018"), "47002", whichNumber = true),
-    Airtel("Airtel", Regex("airtel", RegexOption.IGNORE_CASE), listOf("016"), "47007", whichNumber = true),
+    Airtel("Cirkle (Airtel)", Regex("airtel|cirkle", RegexOption.IGNORE_CASE), listOf("016"), "47007", whichNumber = true),
     Banglalink("Banglalink", Regex("banglalink", RegexOption.IGNORE_CASE), listOf("019", "014"), "47003"),
     Teletalk("Teletalk", Regex("teletalk", RegexOption.IGNORE_CASE), listOf("015"), "47004");
 

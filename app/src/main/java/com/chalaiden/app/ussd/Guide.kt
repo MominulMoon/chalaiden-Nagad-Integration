@@ -34,8 +34,8 @@ object Guide {
     val MENU_NUMBERS = mapOf(
         "Payment" to "4", "Send Money" to "1", "Cash Out" to "5", "From Agent" to "1",
         "My bKash" to "9", "Check Balance" to "1",
-        "Mobile Recharge" to "3", "Robi" to "1", "Airtel" to "2", "Banglalink" to "3", "Grameenphone" to "4",
-        "Teletalk" to "5", "Prepaid" to "1", "Postpaid" to "2", "Enter Other Number" to "2",
+        "Mobile Recharge" to "3", "Robi" to "1", "Banglalink" to "3", "Grameenphone" to "4",
+        "Teletalk" to "5", "Cirkle (Airtel)" to "2", "Prepaid" to "1", "Postpaid" to "2", "Enter Other Number" to "2",
     )
 
     /** What says No to bKash's offer to continue an unfinished session. */

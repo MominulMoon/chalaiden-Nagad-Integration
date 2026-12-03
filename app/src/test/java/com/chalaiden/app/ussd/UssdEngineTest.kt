@@ -365,6 +365,7 @@ class UssdEngineTest {
         assertEquals(Operator.Banglalink, Operator.forNumber("01412345678"))
         assertEquals(Operator.Airtel, Operator.forNumber("01612345678"))
         assertEquals(Operator.Robi, Operator.forCarrier("Robi Axiata"))
+        assertEquals(Operator.Airtel, Operator.forCarrier("Cirkle"))
         assertEquals(Operator.Grameenphone, Operator.forCarrier("GrameenPhone"))
         assertEquals(null, Operator.forCarrier("Vodafone"))
     }

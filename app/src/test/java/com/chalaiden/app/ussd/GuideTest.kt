@@ -64,6 +64,8 @@ class GuideTest {
             "Type the amount", "Enter your PIN"), gp.map { it.title })
         assertTrue(gp[1].hint!!.startsWith("Usually 4"))
         val airtel = Guide.steps(Flows.recharge("01612345678", "20", Operator.Airtel, true))
+        assertEquals("Choose Cirkle (Airtel)", airtel[1].title)
+        assertTrue(airtel[1].hint!!.startsWith("Usually 2"))
         assertEquals("Choose Enter Other Number", airtel[3].title)
     }
 }
