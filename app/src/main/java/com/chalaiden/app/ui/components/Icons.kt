@@ -106,7 +106,7 @@ object AppIcons {
         // The side is open where the arrow passes through it.
         "M9.5 8V5A1.5 1.5 0 0 1 11 3.5h7A1.5 1.5 0 0 1 19.5 5v14a1.5 1.5 0 0 1-1.5 1.5h-7A1.5 1.5 0 0 1 9.5 19v-3",
         "M13 17h3",
-        "M3.5 12h10M10.5 9l3 3-3 3",
+        "M3.5 12h10M11 9.5l2.5 2.5-2.5 2.5", // arms short of the open side, so their caps don't join it
     )
 
     /** Clock hands with an arrow turning back round them: History. Lucide's "history" (ISC). */

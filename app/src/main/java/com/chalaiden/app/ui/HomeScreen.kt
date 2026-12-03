@@ -223,8 +223,8 @@ fun HomeScreen(
                     ActionTile(AppIcons.Send, "Send", modifier = Modifier.weight(1f).fillMaxHeight(), onClick = onSend)
                 }
                 // The rest smaller, four to a row, with room for more later. No heading over them: the step down
-                // in size says it.
-                Spacer(Modifier.height(20.dp))
+                // in size says it. The same 12dp gap as between the tiles: one grid.
+                Spacer(Modifier.height(12.dp))
                 val more = listOf(
                     Triple(AppIcons.CashOut, "Cash out", onCashOut),
                     Triple(AppIcons.Taka, "Balance", onBalance),

@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -223,17 +224,18 @@ fun ActionSquare(icon: ImageVector, label: String, modifier: Modifier = Modifier
     val t = tokens
     val press = remember { MutableInteractionSource() }
     Column(
-        modifier.clip(RoundedCornerShape(16.dp))
-            .clickable(interactionSource = press, indication = null, role = Role.Button, onClick = onClick)
-            .padding(vertical = 6.dp),
+        modifier.clip(RoundedCornerShape(20.dp))
+            .clickable(interactionSource = press, indication = null, role = Role.Button, onClick = onClick),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
+        // As wide as its column, so a row of them lines up with the tiles above on the same 12dp gaps; capped,
+        // so two to a row at a large text size don't turn into slabs.
         Box(
-            Modifier.size(56.dp).pressScale(press, 0.94f).clip(RoundedCornerShape(16.dp)).background(t.surface)
-                .indication(press, LocalIndication.current),
+            Modifier.widthIn(max = 96.dp).fillMaxWidth().aspectRatio(1f).pressScale(press, 0.96f)
+                .clip(RoundedCornerShape(20.dp)).background(t.surface).indication(press, LocalIndication.current),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(icon, contentDescription = null, tint = t.ink, modifier = Modifier.size(24.dp))
+            Icon(icon, contentDescription = null, tint = t.ink, modifier = Modifier.size(26.dp))
         }
         Spacer(Modifier.height(8.dp))
         Text(label, style = Type.label, color = t.ink, textAlign = TextAlign.Center, maxLines = 2)
