@@ -16,6 +16,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
@@ -239,13 +240,22 @@ fun Chip(icon: ImageVector?, label: String, onClick: () -> Unit) {
 
 /** [Chip] with any mark in front, such as an operator's logo; none when [leading] is null. */
 @Composable
-fun Chip(label: String, leading: (@Composable () -> Unit)?, onClick: () -> Unit) {
+fun Chip(
+    label: String,
+    leading: (@Composable () -> Unit)?,
+    /** With a long press as well: what it does, read out by TalkBack, and the action. */
+    longClick: Pair<String, () -> Unit>? = null,
+    onClick: () -> Unit,
+) {
     val t = tokens
     val press = remember { MutableInteractionSource() }
     // 44dp to see, 48dp to hit: the touch target reaches past the pill.
     Row(
         Modifier.minimumInteractiveComponentSize().pressScale(press).heightIn(min = 44.dp).clip(RoundedCornerShape(50)).background(t.raised)
-            .clickable(interactionSource = press, indication = LocalIndication.current, role = Role.Button, onClick = onClick)
+            .combinedClickable(
+                interactionSource = press, indication = LocalIndication.current, role = Role.Button,
+                onLongClickLabel = longClick?.first, onLongClick = longClick?.second, onClick = onClick,
+            )
             .padding(start = if (leading != null) 14.dp else 18.dp, end = if (leading != null) 16.dp else 18.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

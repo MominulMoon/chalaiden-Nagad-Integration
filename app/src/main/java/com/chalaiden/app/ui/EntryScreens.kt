@@ -88,10 +88,6 @@ import com.chalaiden.app.ui.theme.tokens
 import com.chalaiden.app.ussd.FlowKind
 import com.chalaiden.app.ussd.Flows
 import com.chalaiden.app.ussd.Operator
-import com.chalaiden.app.ui.components.operatorLogo
-import androidx.compose.ui.res.painterResource
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 
 /**
  * Confirm or type the recipient number. When it came from the camera, the crop sits on top
@@ -295,10 +291,6 @@ fun AmountScreen(
                     .padding(vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                operator?.let {
-                    Image(painterResource(operatorLogo(it)), contentDescription = null, modifier = Modifier.size(32.dp))
-                    Spacer(Modifier.width(12.dp))
-                }
                 Column(Modifier.weight(1f)) {
                     Text(recipientLabel(kind, operator, postpaid), style = Type.label, color = t.inkSoft)
                     Spacer(Modifier.height(2.dp))

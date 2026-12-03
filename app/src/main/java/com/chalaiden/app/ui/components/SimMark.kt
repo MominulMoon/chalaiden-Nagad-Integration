@@ -8,7 +8,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import com.chalaiden.app.R
-import com.chalaiden.app.ussd.Operator
 import com.chalaiden.app.ussd.Sim
 
 /**
@@ -32,15 +31,6 @@ fun simLogo(sim: Sim): Int? = when (sim.network) {
             else -> null
         }
     }
-}
-
-@DrawableRes
-fun operatorLogo(operator: Operator): Int = when (operator) {
-    Operator.Grameenphone -> R.drawable.sim_gp
-    Operator.Robi -> R.drawable.sim_robi
-    Operator.Airtel -> R.drawable.sim_cirkle
-    Operator.Banglalink -> R.drawable.sim_banglalink
-    Operator.Teletalk -> R.drawable.sim_teletalk
 }
 
 /** The operator mark in full colour, or the generic SIM glyph tinted [fallbackTint]. */
