@@ -134,6 +134,8 @@ fun HomeScreen(
     onShare: () -> Unit = {},
     onAbout: () -> Unit = {},
     onUpdates: () -> Unit = {},
+    /** Debug builds: the border-beam test screen, in the menu. */
+    onBeamLab: (() -> Unit)? = null,
     /** A newer version is on GitHub: Updates in the menu gets a dot. */
     updateAvailable: Boolean = false,
     keyboardOff: Boolean = false,
@@ -184,7 +186,7 @@ fun HomeScreen(
                         modifier = Modifier.padding(start = 6.dp).height(28.dp).aspectRatio(42f / 36f).semantics { heading() },
                     )
                     Spacer(Modifier.weight(1f))
-                    HomeMenu(onRedoSetup, onOneTap, onShare, onAbout, onUpdates, updateAvailable, Modifier.offset(x = 12.dp))
+                    HomeMenu(onRedoSetup, onOneTap, onShare, onAbout, onUpdates, updateAvailable, onBeamLab, Modifier.offset(x = 12.dp))
                 }
                 // The brand comes in more than one design; a swipe left or right changes it. Edge to edge, so a
                 // design slides off the screen rather than into the margin.
@@ -552,6 +554,7 @@ private fun HomeMenu(
     onAbout: () -> Unit,
     onUpdates: () -> Unit,
     updateAvailable: Boolean,
+    onBeamLab: (() -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
     val t = tokens
@@ -595,6 +598,7 @@ private fun HomeMenu(
             )
             Item("Setup", AppIcons.Switches, onSetup)
             Item("About", AppIcons.Info, onAbout)
+            if (onBeamLab != null) Item("Beam lab", AppIcons.Switches, onBeamLab)
         }
     }
 }

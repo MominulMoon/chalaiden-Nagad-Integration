@@ -75,6 +75,7 @@ import com.chalaiden.app.ui.ScanScreen
 import com.chalaiden.app.ui.SetupScreen
 import com.chalaiden.app.ui.MethodGuideScreen
 import com.chalaiden.app.ui.AboutScreen
+import com.chalaiden.app.ui.BeamLabScreen
 import com.chalaiden.app.ui.UpdateSheet
 import com.chalaiden.app.ui.A11yDisclosureHost
 import com.chalaiden.app.ui.OneTapOfferSheet
@@ -128,6 +129,8 @@ private sealed interface Screen {
     /** Step-by-step set-up for one way of answering bKash, opened from Setup. */
     data class MethodGuide(val method: Method) : Screen
     data object About : Screen
+    /** Debug builds: try every border-beam style. */
+    data object BeamLab : Screen
     data object Updates : Screen
     /** [change]: open straight on typing a new PIN (after bKash refused the saved one). */
     data class OneTap(val change: Boolean = false) : Screen
@@ -776,6 +779,7 @@ class MainActivity : FragmentActivity() {
                 // A Play install comes in parts that can't be sent as one file: that build shares its store link.
                 onShare = { if (BuildConfig.PLAY) shareLink() else sharing = true },
                 onAbout = { push(Screen.About) },
+                onBeamLab = if (BuildConfig.DEBUG) { { push(Screen.BeamLab) } } else null,
                 onUpdates = { push(Screen.Updates) },
                 updateAvailable = release != null,
                 design = prefs.homeDesign,
@@ -909,6 +913,7 @@ class MainActivity : FragmentActivity() {
                 onBack = ::pop,
             )
             Screen.About -> AboutScreen(onBack = ::pop)
+            Screen.BeamLab -> BeamLabScreen(onBack = ::pop)
             Screen.Updates -> UpdatesScreen(onBack = ::pop)
             is Screen.OneTap -> OneTapScreen(guided = setupTick.let { inUse() } == Method.Guided, change = screen.change, onBack = ::pop)
         }

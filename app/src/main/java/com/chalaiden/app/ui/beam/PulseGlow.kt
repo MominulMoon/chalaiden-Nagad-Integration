@@ -6,22 +6,11 @@
 package com.chalaiden.app.ui.beam
 
 import android.graphics.RuntimeShader
-import android.os.Build
-import android.provider.Settings
-import android.view.RoundedCorner
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.CubicBezierEasing
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.derivedStateOf
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.BlurEffect
@@ -29,57 +18,27 @@ import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
-import com.chalaiden.app.ui.theme.tokens
 import kotlin.math.PI
 import kotlin.math.cos
 
 /**
- * border-beam's `pulse-inner` in its `mono` colours: a soft grey glow that breathes round the inside of
- * the screen's edge, no rotation. Fills its parent; draw it over the content. Fades in (0.6 s) while
- * [active] and out (0.5 s) after, and follows the screen's own rounded corners where the phone reports
- * them. Holds still with animations off, and draws nothing before Android 13 (no runtime shaders).
+ * border-beam's `pulse-inner`: a glow that breathes round the inside of the screen's edge, no rotation.
+ * Colorful shifts its hue all the way round every 16 s; mono stays grey.
  */
 @Composable
-fun PulseBeam(active: Boolean, modifier: Modifier = Modifier) {
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
-    val fade = remember { Animatable(0f) }
-    LaunchedEffect(active) {
-        fade.animateTo(if (active) 1f else 0f, tween(if (active) 600 else 500, easing = CssEase))
-    }
-    val showing by remember { derivedStateOf { fade.value > 0f } }
-    if (!showing) return
-
-    val context = LocalContext.current
-    val still = remember { Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f }
-    val seconds by produceState(0f, still) {
-        if (still) return@produceState
-        val start = withFrameNanos { it }
-        while (true) withFrameNanos { value = (it - start) / 1e9f }
-    }
-    val dark = tokens.isDark
-    val view = LocalView.current
-    val beam = remember(dark) {
-        // The run cover is an accessibility overlay that is told of no insets, so the display is asked first.
-        val corner = view.display?.getRoundedCorner(RoundedCorner.POSITION_TOP_LEFT)?.radius
-            ?: view.rootWindowInsets?.getRoundedCorner(RoundedCorner.POSITION_TOP_LEFT)?.radius ?: 0
-        PulseInner(if (dark) Pulse.Dark else Pulse.Light, corner.toFloat())
-    }
+internal fun PulseGlow(frame: BeamFrame, modifier: Modifier) {
+    val beam = remember(frame) { PulseInner(if (frame.dark) Pulse.Dark else Pulse.Light, frame) }
     Box(modifier) {
-        Spacer(Modifier.fillMaxSize().drawBehind { beam.draw(this, Layer.Inner, seconds, fade.value) })
-        Spacer(Modifier.fillMaxSize().drawBehind { beam.draw(this, Layer.Stroke, seconds, fade.value) })
+        Spacer(Modifier.fillMaxSize().drawBehind { beam.draw(this, Layer.Inner) })
+        Spacer(Modifier.fillMaxSize().drawBehind { beam.draw(this, Layer.Stroke) })
         Spacer(
             Modifier.fillMaxSize()
                 .graphicsLayer { renderEffect = BlurEffect(Pulse.BLOOM_BLUR.toPx(), Pulse.BLOOM_BLUR.toPx(), TileMode.Decal) }
-                .drawBehind { beam.draw(this, Layer.Bloom, seconds, fade.value) },
+                .drawBehind { beam.draw(this, Layer.Bloom) },
         )
     }
 }
-
-/** The CSS `ease` curve the web fades with. */
-private val CssEase = CubicBezierEasing(0.25f, 0.1f, 0.25f, 1f)
 
 private enum class Layer { Inner, Stroke, Bloom }
 
@@ -97,7 +56,7 @@ private enum class Quad { TL, TR, BL, BR }
  */
 private class Blob(
     val region: Int, val quad: Quad, val w: Float, val h: Float, val x: Float, val y: Float,
-    val grey: Float, val alpha: Float = 1f, val fadeEnd: Float = 1f,
+    val r: Float, val g: Float, val b: Float, val alpha: Float = 1f, val fadeEnd: Float = 1f,
 )
 
 /** One theme's numbers from beam-spec.json (`pulse.inner`, `sizeThemePresets["pulse-inner"]`). */
@@ -106,7 +65,7 @@ private class Pulse(
     val strokeOpacity: Float, val innerOpacity: Float, val bloomOpacity: Float,
     val brightness: Float, val saturation: Float,
     val frozenBloomAlpha: Float, val cornerGrey: Float, val cornerAlpha: Float,
-    /** Mono's light greys vanish on a white screen, so light mode draws them as the same dark greys. */
+    /** Mono's light greys vanish on a white screen, so light mode draws them as the same dark greys. Colorful keeps its colours. */
     val invertGreys: Boolean,
 ) {
     companion object {
@@ -124,6 +83,9 @@ private class Pulse(
         const val STROKE_GAIN = 2f
         const val INNER_GAIN = 3f
         const val BLOOM_GAIN = 2f
+
+        /** `pulse.huePeriod["pulse-inner"]`: colorful's hue goes all the way round in this many seconds. */
+        const val HUE_PERIOD = 16f
 
         /** The card the web tuned every blob on; its geometry is stretched to the screen. */
         const val CARD_W = 350f
@@ -166,16 +128,31 @@ private class Pulse(
     }
 }
 
-/** The mono palette's nine ring blobs: grey, position (fractions), radii, region and quad. */
-private val ring = listOf(
-    Blob(1, Quad.TL, 70f, 40f, 0.33f, -0.074f, 180f), Blob(2, Quad.TL, 60f, 35f, 0.12f, -0.05f, 140f),
-    Blob(3, Quad.BL, 40f, 70f, 0.021f, 0.683f, 160f), Blob(1, Quad.BL, 20f, 35f, 0.021f, 0.683f, 130f),
-    Blob(2, Quad.BR, 180f, 32f, 0.744f, 1f, 170f), Blob(3, Quad.BR, 85f, 26f, 0.55f, 1f, 150f),
-    Blob(1, Quad.TR, 74f, 32f, 0.939f, 0f, 190f), Blob(2, Quad.TR, 26f, 42f, 1f, 0.271f, 145f),
-    Blob(3, Quad.TR, 52f, 48f, 1f, 0.271f, 165f),
+/** A palette blob: colour, position (fractions) and radii; its region and quad come from `pulse.ringMap`. */
+private fun blob(region: Int, quad: Quad, w: Float, h: Float, x: Float, y: Float, r: Float, g: Float, b: Float) =
+    Blob(region, quad, w, h, x, y, r, g, b)
+
+private fun grey(region: Int, quad: Quad, w: Float, h: Float, x: Float, y: Float, v: Float) = blob(region, quad, w, h, x, y, v, v, v)
+
+/** `palettes.border.mono`: nine grey ring blobs. */
+private val monoRing = listOf(
+    grey(1, Quad.TL, 70f, 40f, 0.33f, -0.074f, 180f), grey(2, Quad.TL, 60f, 35f, 0.12f, -0.05f, 140f),
+    grey(3, Quad.BL, 40f, 70f, 0.021f, 0.683f, 160f), grey(1, Quad.BL, 20f, 35f, 0.021f, 0.683f, 130f),
+    grey(2, Quad.BR, 180f, 32f, 0.744f, 1f, 170f), grey(3, Quad.BR, 85f, 26f, 0.55f, 1f, 150f),
+    grey(1, Quad.TR, 74f, 32f, 0.939f, 0f, 190f), grey(2, Quad.TR, 26f, 42f, 1f, 0.271f, 145f),
+    grey(3, Quad.TR, 52f, 48f, 1f, 0.271f, 165f),
 )
 
-private fun Blob.sized(w: Float, h: Float) = Blob(region, quad, w, h, x, y, grey, alpha, fadeEnd)
+/** `palettes.border.colorful`: the same places and sizes, in colour. */
+private val colorfulRing = listOf(
+    blob(1, Quad.TL, 70f, 40f, 0.33f, -0.074f, 255f, 50f, 100f), blob(2, Quad.TL, 60f, 35f, 0.12f, -0.05f, 40f, 140f, 255f),
+    blob(3, Quad.BL, 40f, 70f, 0.021f, 0.683f, 50f, 200f, 80f), blob(1, Quad.BL, 20f, 35f, 0.021f, 0.683f, 30f, 185f, 170f),
+    blob(2, Quad.BR, 180f, 32f, 0.744f, 1f, 100f, 70f, 255f), blob(3, Quad.BR, 85f, 26f, 0.55f, 1f, 40f, 140f, 255f),
+    blob(1, Quad.TR, 74f, 32f, 0.939f, 0f, 255f, 120f, 40f), blob(2, Quad.TR, 26f, 42f, 1f, 0.271f, 240f, 50f, 180f),
+    blob(3, Quad.TR, 52f, 48f, 1f, 0.271f, 180f, 40f, 240f),
+)
+
+private fun Blob.sized(w: Float, h: Float) = Blob(region, quad, w, h, x, y, r, g, b, alpha, fadeEnd)
 
 /** `pulse.innerSizes`: the ring blobs again, smaller, for the glow inside the edge. */
 private val innerSizes = listOf(65f to 35f, 55f to 30f, 35f to 65f, 15f to 30f, 173f to 28f, 80f to 22f, 69f to 28f, 22f to 38f, 47f to 44f)
@@ -183,31 +160,24 @@ private val innerSizes = listOf(65f to 35f, 55f to 30f, 35f to 65f, 15f to 30f, 
 /** `pulse.innerBloom`: which ring blobs the blurred bloom reuses, and at what size. */
 private val bloom = listOf(0 to (84f to 48f), 1 to (72f to 42f), 2 to (48f to 84f), 4 to (216f to 38f), 5 to (102f to 31f), 6 to (89f to 38f), 8 to (62f to 58f))
 
-private class PulseInner(private val pulse: Pulse, private val cornerPx: Float) {
+private class PulseInner(private val pulse: Pulse, private val frame: BeamFrame) {
+    private val ring = if (frame.mono) monoRing else colorfulRing
     private val defs: Map<Layer, List<Blob>> = mapOf(
         Layer.Stroke to ring,
         Layer.Inner to ring.mapIndexed { i, b -> b.sized(innerSizes[i].first, innerSizes[i].second) } +
             listOf(Quad.TL to (0f to 0f), Quad.TR to (1f to 0f), Quad.BL to (0f to 1f), Quad.BR to (1f to 1f)).map { (q, at) ->
-                val g = pulse.cornerGrey * 255f
-                Blob(0, q, Pulse.CORNER_SIZE, Pulse.CORNER_SIZE, at.first, at.second, g, pulse.cornerAlpha, Pulse.CORNER_FADE)
+                val v = pulse.cornerGrey * 255f
+                Blob(0, q, Pulse.CORNER_SIZE, Pulse.CORNER_SIZE, at.first, at.second, v, v, v, pulse.cornerAlpha, Pulse.CORNER_FADE)
             },
         Layer.Bloom to bloom.map { (i, size) -> ring[i].sized(size.first, size.second) },
     )
     private val shaders = Layer.entries.associateWith { RuntimeShader(BeamShader.LAYER) }
     private val blobs = FloatArray(BeamShader.MAX_BLOBS * BeamShader.BLOB_FLOATS)
 
-    /** `hue-rotate(0) brightness(b) saturate(s)`: mono never shifts hue. */
-    private val matrix = FloatArray(9).also { m ->
-        val s = pulse.saturation
-        val sat = floatArrayOf(
-            0.213f + 0.787f * s, 0.715f - 0.715f * s, 0.072f - 0.072f * s,
-            0.213f - 0.213f * s, 0.715f + 0.285f * s, 0.072f - 0.072f * s,
-            0.213f - 0.213f * s, 0.715f - 0.715f * s, 0.072f + 0.928f * s,
-        )
-        for (i in 0 until 9) m[i] = sat[i] * pulse.brightness
-    }
+    private val matrix = FloatArray(9)
 
-    fun draw(scope: DrawScope, layer: Layer, t: Float, fade: Float) = with(scope) {
+    fun draw(scope: DrawScope, layer: Layer) = with(scope) {
+        val t = if (frame.still) 0f else frame.seconds()
         val shader = shaders.getValue(layer)
         val list = defs.getValue(layer)
         val frozen = layer == Layer.Bloom // the web blurs the bloom once, at its time-averaged alpha
@@ -237,8 +207,10 @@ private class PulseInner(private val pulse: Pulse, private val cornerPx: Float) 
             blobs[o + 1] = ry * sy
             blobs[o + 2] = d.x * size.width + dx * sx
             blobs[o + 3] = d.y * size.height + dy * sy
-            val grey = (if (pulse.invertGreys && d.region > 0) 255f - d.grey else d.grey) / 255f
-            blobs[o + 4] = grey; blobs[o + 5] = grey; blobs[o + 6] = grey
+            val invert = frame.mono && pulse.invertGreys && d.region > 0
+            blobs[o + 4] = (if (invert) 255f - d.r else d.r) / 255f
+            blobs[o + 5] = (if (invert) 255f - d.g else d.g) / 255f
+            blobs[o + 6] = (if (invert) 255f - d.b else d.b) / 255f
             // A plain `colour → transparent` gradient, split in thirds.
             blobs[o + 7] = alpha
             blobs[o + 8] = d.fadeEnd / 3; blobs[o + 9] = alpha * 2 / 3
@@ -251,14 +223,18 @@ private class PulseInner(private val pulse: Pulse, private val cornerPx: Float) 
             Layer.Bloom -> pulse.bloomOpacity * Pulse.BLOOM_GAIN
         }
         shader.setFloatUniform("uSize", size.width, size.height)
-        shader.setFloatUniform("uRadius", cornerPx)
+        shader.setFloatUniform("uRadius", frame.cornerPx)
         shader.setFloatUniform("uBorderWidth", Pulse.BORDER_WIDTH.toPx())
         shader.setFloatUniform("uGeomKind", if (layer == Layer.Inner) BeamShader.FILL else BeamShader.RING)
         shader.setFloatUniform("uEdgeMaskPx", if (layer == Layer.Inner) Pulse.EDGE_MASK.toPx() else 0f)
         shader.setFloatUniform("uBlobs", blobs)
         shader.setFloatUniform("uBlobCount", list.size.toFloat())
+        // Mono never shifts hue (the web forces static colours for it).
+        val hue = if (frame.mono) 0f else (t / Pulse.HUE_PERIOD % 1f) * 360f
+        filterMatrix(hue, pulse.brightness, pulse.saturation, matrix)
         shader.setFloatUniform("uCM", matrix)
-        shader.setFloatUniform("uOpacity", fade * Pulse.MONO_OPACITY * opacity)
+        val mono = if (frame.mono) Pulse.MONO_OPACITY else 1f
+        shader.setFloatUniform("uOpacity", frame.fade() * mono * opacity)
         drawRect(ShaderBrush(shader))
     }
 }
