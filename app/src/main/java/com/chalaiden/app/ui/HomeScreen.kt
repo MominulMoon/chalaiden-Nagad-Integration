@@ -16,12 +16,13 @@ import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.pager.HorizontalPager
 import kotlinx.coroutines.delay
+import android.view.accessibility.AccessibilityManager
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.platform.LocalContext
@@ -59,6 +60,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.animation.animateContentSize
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.currentStateAsState
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -105,6 +109,7 @@ import com.chalaiden.app.R
 import com.chalaiden.app.ui.components.AppIcons
 import com.chalaiden.app.ui.components.SimMark
 import com.chalaiden.app.ui.components.ActionTile
+import com.chalaiden.app.ui.components.ActionSquare
 import com.chalaiden.app.ui.theme.Type
 import com.chalaiden.app.ui.theme.tokens
 import com.chalaiden.app.ussd.Sim
@@ -119,6 +124,8 @@ fun HomeScreen(
     onSend: () -> Unit,
     onCashOut: () -> Unit,
     onBalance: () -> Unit,
+    onRecharge: () -> Unit,
+    onHistory: () -> Unit,
     /** The "Finish setup" callout: straight to the step that's missing. */
     onSetup: () -> Unit,
     /** Setup in the menu: the steps again from the first. */
@@ -134,10 +141,32 @@ fun HomeScreen(
     /** Which of the [HomeDesign]s is up top, and where a swipe to another one is kept. */
     design: Int = 0,
     onDesign: (Int) -> Unit = {},
+    /** Move to the second design once by itself, so the user learns a swipe changes it (third open, see Prefs). */
+    hintDesign: Boolean = false,
+    onHinted: () -> Unit = {},
 ) {
     val t = tokens
+    val context = LocalContext.current
     val pager = rememberPagerState(initialPage = design.coerceIn(0, HomeDesign.entries.lastIndex)) { HomeDesign.entries.size }
     LaunchedEffect(pager) { snapshotFlow { pager.settledPage }.collect(onDesign) }
+    // Only while Home is in front: the wait starts over each time it comes back (from a sheet, another app).
+    val resumed by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
+    var hinting by remember { mutableStateOf(false) } // once moving, a recomposition doesn't cut it off
+    LaunchedEffect(hinting || (hintDesign && resumed.isAtLeast(Lifecycle.State.RESUMED))) {
+        if (!hintDesign || hinting || !resumed.isAtLeast(Lifecycle.State.RESUMED)) return@LaunchedEffect
+        val talkBack = context.getSystemService(AccessibilityManager::class.java)?.isTouchExplorationEnabled == true
+        // Already on another design (they found the swipe), or no swiping to learn, or no motion to show it
+        // with (a jump would look like a glitch): counted as shown.
+        if (pager.currentPage != 0 || talkBack || animationsOff(context)) return@LaunchedEffect onHinted()
+        // After the chat's entrance (about 2.8 s), so the move doesn't cut its reply off.
+        delay(3200)
+        if (pager.currentPage != 0 || pager.isScrollInProgress) return@LaunchedEffect onHinted()
+        // Marked before it moves: a process killed mid-move doesn't show it again. It stays on the second
+        // design, which becomes the one Home opens on, as a swipe would make it.
+        hinting = true
+        onHinted()
+        pager.animateScrollToPage(1, animationSpec = tween(600, easing = FastOutSlowInEasing))
+    }
     // One stack, top down: the brand (and anything needing attention), then the actions straight under it.
     // Scrolls only when text is very large.
     Box(Modifier.fillMaxSize().background(t.bg).systemBarsPadding()) {
@@ -170,16 +199,13 @@ fun HomeScreen(
                         }
                     }
                 }
-                Spacer(Modifier.height(16.dp))
-                PageDots(pager.currentPage, HomeDesign.entries.size, Modifier.padding(horizontal = 20.dp))
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(20.dp))
                 Column(Modifier.padding(horizontal = 20.dp)) {
                     if (keyboardOff) {
                         // A session was cut off before it could switch the keyboards back on, and no root or Shizuku
                         // is here to do it now; the user can, in Settings.
                         Callout(t.error, "Your keyboard is off", if (BuildConfig.PLAY) "Turn it back on in Settings" else "Turn it back on in Settings, or start Shizuku and reopen Chalaiden", onFixKeyboard)
                     }
-                    if (!setupDone) Callout(t.accent, "Finish setup", "So Chalaiden can answer bKash for you", onSetup)
                 }
             }
 
@@ -189,18 +215,34 @@ fun HomeScreen(
                 // dialled on; a tap moves to the next.
                 if (sims.size > 1) {
                     SimPill(sims, simId, onSelectSim)
-                    Spacer(Modifier.height(24.dp))
+                    Spacer(Modifier.height(16.dp))
                 }
-                // Four large blocks, two by two, right under the brand. Pay opens the scanner, which can switch to typing the number.
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        ActionTile(AppIcons.Scan, "Pay", primary = true, modifier = Modifier.weight(1f).fillMaxHeight(), onClick = onPay)
-                        ActionTile(AppIcons.Send, "Send", modifier = Modifier.weight(1f).fillMaxHeight(), onClick = onSend)
+                // The two used most as large blocks, right under the brand. Pay opens the scanner, which can switch to typing the number.
+                Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    ActionTile(AppIcons.Scan, "Pay", primary = true, modifier = Modifier.weight(1f).fillMaxHeight(), onClick = onPay)
+                    ActionTile(AppIcons.Send, "Send", modifier = Modifier.weight(1f).fillMaxHeight(), onClick = onSend)
+                }
+                // The rest smaller, four to a row, with room for more later. No heading over them: the step down
+                // in size says it. The same 12dp gap as between the tiles: one grid.
+                Spacer(Modifier.height(12.dp))
+                val more = listOf(
+                    Triple(AppIcons.CashOut, "Cash out", onCashOut),
+                    Triple(AppIcons.Taka, "Balance", onBalance),
+                    Triple(AppIcons.Recharge, "Recharge", onRecharge),
+                    Triple(AppIcons.History, "History", onHistory),
+                )
+                // Two to a row with large text, so a label like "Recharge" keeps whole instead of breaking mid-word.
+                val columns = if (LocalDensity.current.fontScale > 1.15f) 2 else 4
+                more.chunked(columns).forEach { row ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        row.forEach { (icon, label, go) -> ActionSquare(icon, label, Modifier.weight(1f), onClick = go) }
+                        repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
                     }
-                    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        ActionTile(AppIcons.CashOut, "Cash out", modifier = Modifier.weight(1f).fillMaxHeight(), onClick = onCashOut)
-                        ActionTile(AppIcons.Taka, "Balance", modifier = Modifier.weight(1f).fillMaxHeight(), onClick = onBalance)
-                    }
+                }
+                // Under the actions, not over them: it doesn't push what the user came for down the screen.
+                if (!setupDone) {
+                    Spacer(Modifier.height(16.dp))
+                    Callout(t.accent, "Finish setup", "So Chalaiden can answer bKash for you", onSetup)
                 }
                 Spacer(Modifier.height(24.dp))
             }
@@ -210,18 +252,6 @@ fun HomeScreen(
 
 /** The designs Home's brand can wear. Kept by position in [com.chalaiden.app.ussd.Prefs.homeDesign]: add new ones at the end. */
 enum class HomeDesign { Chat, BigType }
-
-/** Which design is showing: a short pill for the current one, dots for the rest. */
-@Composable
-private fun PageDots(current: Int, count: Int, modifier: Modifier = Modifier) {
-    val t = tokens
-    Row(modifier.clearAndSetSemantics { }, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        repeat(count) { i ->
-            val w by animateDpAsState(if (i == current) 18.dp else 6.dp, tween(220), label = "dot")
-            Box(Modifier.height(6.dp).width(w).clip(CircleShape).background(if (i == current) t.ink else t.line))
-        }
-    }
-}
 
 private fun animationsOff(context: android.content.Context) =
     Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f

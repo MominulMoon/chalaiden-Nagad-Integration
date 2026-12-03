@@ -169,6 +169,23 @@ class Prefs(context: Context) {
      * A payment has gone through once. A single flag, not a record of the payment; Chalaiden keeps no
      * history. It folded Home's "What to scan" lesson into a link; nothing reads it since the lesson left Home.
      */
+    /** The SIM's own number, typed once for Mobile recharge: Android doesn't know it on most phones here. */
+    fun simNumber(subscriptionId: Int): String? = sp.getString("sim_number_$subscriptionId", null)
+
+    fun setSimNumber(subscriptionId: Int, number: String?) =
+        sp.edit().apply { if (number == null) remove("sim_number_$subscriptionId") else putString("sim_number_$subscriptionId", number) }.apply()
+
+    /** When [SimNumbers] last asked the operator for this SIM's number; 0 if never. */
+    fun simNumberAskedAt(subscriptionId: Int): Long = sp.getLong("sim_number_asked_$subscriptionId", 0)
+
+    fun setSimNumberAskedAt(subscriptionId: Int, at: Long) = sp.edit().putLong("sim_number_asked_$subscriptionId", at).apply()
+
+    /** Forgotten by hand: the operator isn't asked again, or it would bring the same number back. */
+    fun forgetSimNumber(subscriptionId: Int) {
+        setSimNumber(subscriptionId, null)
+        setSimNumberAskedAt(subscriptionId, Long.MAX_VALUE / 2)
+    }
+
     var scanLearned: Boolean
         get() = sp.getBoolean("scan_learned", false)
         set(value) = sp.edit().putBoolean("scan_learned", value).apply()
@@ -178,10 +195,18 @@ class Prefs(context: Context) {
         get() = sp.getInt("home_design", 0)
         set(value) = sp.edit().putInt("home_design", value).apply()
 
-    /** How many times Chalaiden has been opened, counted up to 2: One Tap is offered on the second. */
+    /**
+     * How many times Chalaiden has been opened, counted up to 3: One Tap is offered on the second, and Home
+     * moves to its other design by itself on the third ([designHinted]).
+     */
     var opens: Int
         get() = sp.getInt("opens", 0)
-        set(value) = sp.edit().putInt("opens", value.coerceAtMost(2)).apply()
+        set(value) = sp.edit().putInt("opens", value.coerceAtMost(3)).apply()
+
+    /** Home has shown, once, that a swipe changes its design. */
+    var designHinted: Boolean
+        get() = sp.getBoolean("design_hinted", false)
+        set(value) = sp.edit().putBoolean("design_hinted", value).apply()
 
     /** One Tap's offer has been shown. It is shown once, ever; after that it lives in Home's ⋮ menu. */
     var oneTapOffered: Boolean
@@ -205,6 +230,12 @@ class Prefs(context: Context) {
 }
 
 /** The ways Chalaiden can answer bKash's menu. Any one is enough. */
+/**
+ * Guided mode is switched off: its code stays, but Setup doesn't offer it, a saved choice of it counts as no
+ * choice, and Chalaiden's keyboard isn't registered (see the manifest). Turn both back on together.
+ */
+const val GUIDED_MODE = false
+
 enum class Method {
     /** Automatic, with root. */
     Root,

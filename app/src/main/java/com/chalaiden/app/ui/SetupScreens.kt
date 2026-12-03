@@ -90,6 +90,7 @@ import com.chalaiden.app.ui.theme.Type
 import com.chalaiden.app.ui.theme.tokens
 import com.chalaiden.app.ussd.ChalaidenAccessibility
 import com.chalaiden.app.ussd.Dialer
+import com.chalaiden.app.ussd.GUIDED_MODE
 import com.chalaiden.app.ussd.Method
 import com.chalaiden.app.ussd.Prefs
 import com.chalaiden.app.ussd.ShizukuAccess
@@ -161,7 +162,7 @@ fun SetupScreen(
     BackHandler(enabled = pager.currentPage > 0) { go(pager.currentPage - 1) }
 
     // What's picked among the advanced ways; the first page is always the Automatic (Accessibility) way.
-    var choice by rememberSaveable { mutableStateOf((inUse ?: prefs.method)?.takeIf { it != Method.Accessibility }) }
+    var choice by rememberSaveable { mutableStateOf((inUse ?: prefs.method)?.takeIf { it != Method.Accessibility && (GUIDED_MODE || it != Method.Guided) }) }
     LaunchedEffect(inUse) { if (choice == null && inUse != Method.Accessibility) choice = inUse }
     // Someone already on another way comes back to the list it's in.
     var advanced by rememberSaveable { mutableStateOf(choice != null) }
@@ -255,7 +256,8 @@ fun SetupScreen(
                             A11yConsent.openSettings(context)
                         }
                     }
-                    secondary = "Advanced options" to { advanced = true }
+                    // The Play build has no other way while Guided mode is off.
+                    if (!BuildConfig.PLAY || GUIDED_MODE) secondary = "Advanced options" to { advanced = true }
                     quiet = true
                 }
                 Method.Root -> {
@@ -425,7 +427,7 @@ private fun WayStep(
         else "Other ways to answer bKash, for phones where Automatic doesn't work. Any one is enough.",
     )
     Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        WayRow(
+        if (GUIDED_MODE) WayRow(
             icon = { GuidedBadge() },
             title = "Guided mode",
             tag = "Any phone",

@@ -173,7 +173,13 @@ class UssdEngine(val flow: UssdFlow, private val clock: () -> Long = System::cur
         }
         return when (val step = flow.steps[index]) {
             is Step.Pick -> {
-                val option = Prompt.optionFor(text, step.label) ?: return mismatch(text, menuMissing = index == 0)
+                val option = Prompt.optionFor(text, step.label) ?: step.match?.let { Prompt.optionMatching(text, it) }
+                if (option == null && step.optional) {
+                    // Not asked this time: the same screen answers the next step.
+                    moveTo(index + 1)
+                    return advance(index + 1, dialog)
+                }
+                option ?: return mismatch(text, menuMissing = index == 0)
                 moveTo(index + 1)
                 Action.Reply(option)
             }
@@ -235,12 +241,14 @@ class UssdEngine(val flow: UssdFlow, private val clock: () -> Long = System::cur
 
     private fun moveTo(index: Int) {
         lastChangeAt = clock()
-        val label = when (val step = flow.steps[index]) {
-            is Step.Pick -> "Choosing ${step.label}"
-            is Step.Answer -> step.describe
-            Step.Pin -> "Waiting for bKash to confirm"
-        }
-        state = RunState.Working(index, label)
+        state = RunState.Working(index, labelFor(index))
+    }
+
+    /** A sometimes-asked pick takes the next step's words: most menus skip it, so naming it would mislead. */
+    private fun labelFor(index: Int): String = when (val step = flow.steps[index]) {
+        is Step.Pick -> if (step.optional && index + 1 < flow.steps.size) labelFor(index + 1) else "Choosing ${step.label}"
+        is Step.Answer -> step.describe
+        Step.Pin -> "Waiting for bKash to confirm"
     }
 
     private fun mismatch(text: String, menuMissing: Boolean = false): Action {

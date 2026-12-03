@@ -20,14 +20,14 @@ fun simLogo(sim: Sim): Int? = when (sim.network) {
     "47002" -> R.drawable.sim_robi
     "47003" -> R.drawable.sim_banglalink
     "47004" -> R.drawable.sim_teletalk
-    "47007" -> R.drawable.sim_airtel
+    "47007" -> R.drawable.sim_cirkle
     else -> sim.carrier.lowercase().let { name ->
         when {
             "grameen" in name || Regex("""\bgp\b""").containsMatchIn(name) -> R.drawable.sim_gp
             "robi" in name -> R.drawable.sim_robi
             "banglalink" in name -> R.drawable.sim_banglalink
             "teletalk" in name -> R.drawable.sim_teletalk
-            "airtel" in name -> R.drawable.sim_airtel
+            "airtel" in name || "cirkle" in name -> R.drawable.sim_cirkle
             else -> null
         }
     }

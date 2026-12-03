@@ -59,8 +59,12 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.drop
 import com.chalaiden.app.ui.AmountScreen
 import com.chalaiden.app.ui.HomeScreen
+import com.chalaiden.app.ui.HistoryScreen
+import com.chalaiden.app.ussd.History
+import com.chalaiden.app.ussd.Transaction
 import com.chalaiden.app.ui.GuideCover
 import com.chalaiden.app.ui.NumberScreen
+import com.chalaiden.app.ui.RechargeNumberScreen
 import com.chalaiden.app.ui.ResultScreen
 import com.chalaiden.app.ui.RunCover
 import com.chalaiden.app.ui.PinEntry
@@ -87,6 +91,8 @@ import com.chalaiden.app.ussd.ChalaidenAccessibility
 import com.chalaiden.app.ussd.Dialer
 import com.chalaiden.app.ussd.FlowKind
 import com.chalaiden.app.ussd.Flows
+import com.chalaiden.app.ussd.Operator
+import com.chalaiden.app.ussd.GUIDED_MODE
 import com.chalaiden.app.ussd.Method
 import com.chalaiden.app.ussd.Outcome
 import com.chalaiden.app.ussd.GuideSession
@@ -107,7 +113,14 @@ private sealed interface Screen {
     data class Scan(val kind: FlowKind) : Screen
     /** [groups]: how the scanned card spaced the digits, so the rail can match it; null for the usual 3-4-4. */
     data class Number(val kind: FlowKind, val number: String, val crop: Bitmap?, val groups: List<Int>? = null) : Screen
-    data class Amount(val kind: FlowKind, val number: String, val groups: List<Int>? = null, val reference: String = "") : Screen
+    data class Amount(
+        val kind: FlowKind, val number: String, val groups: List<Int>? = null, val reference: String = "",
+        val operator: Operator? = null, val postpaid: Boolean = false,
+    ) : Screen
+    data object Recharge : Screen
+    data object History : Screen
+    /** A transaction from History, shown as its result was. */
+    data class Past(val tx: Transaction) : Screen
     data object Running : Screen
     data class Result(val flow: UssdFlow, val outcome: Outcome, val wave: Boolean = false) : Screen
     /** [fromStart]: opened from the menu, so the steps run again from the first rather than jumping to what's missing. */
@@ -293,7 +306,7 @@ class MainActivity : FragmentActivity() {
      * What the automatic driver runs on: the way the user chose in Setup, if it works; with no choice yet,
      * root first, then Shizuku, then the accessibility service. Null means guided mode or setup.
      */
-    private fun backend(): Backend? = when (prefs.method) {
+    private fun backend(): Backend? = when (prefs.method.takeUnless { it == Method.Guided && !GUIDED_MODE }) {
         Method.Root -> Backend.Root.takeIf { rootOk }
         Method.Shizuku -> Backend.Shizuku.takeIf { shizukuOk }
         Method.Accessibility -> Backend.Accessibility.takeIf { a11yOk }
@@ -312,7 +325,7 @@ class MainActivity : FragmentActivity() {
         Backend.Root -> Method.Root
         Backend.Shizuku -> Method.Shizuku
         Backend.Accessibility -> Method.Accessibility
-        null -> Method.Guided.takeIf { prefs.method == Method.Guided }
+        null -> Method.Guided.takeIf { GUIDED_MODE && prefs.method == Method.Guided }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -397,7 +410,10 @@ class MainActivity : FragmentActivity() {
             stack.clear(); stack += Screen.Home
         }
         if (BuildConfig.DEBUG && intent?.hasExtra("ussd_probe") == true) {
-            com.chalaiden.app.ussd.UssdProbe.send(this, intent.getStringExtra("ussd_probe").orEmpty(), simId())
+            com.chalaiden.app.ussd.UssdProbe.send(
+                this, intent.getStringExtra("ussd_probe").orEmpty(),
+                intent.getIntExtra("ussd_sub", -1).takeIf { it >= 0 } ?: simId(),
+            )
         }
         if (intent?.action == ACTION_SCAN && !UssdSession.isActive) {
             // A run waiting on its PIN screen (nothing confirmed) gives way to the scan.
@@ -448,7 +464,7 @@ class MainActivity : FragmentActivity() {
         checkSetup {
             when {
                 phoneReady() && backend() != null -> run(flow)
-                phoneReady() && prefs.method == Method.Guided -> startGuided(flow)
+                phoneReady() && GUIDED_MODE && prefs.method == Method.Guided -> startGuided(flow)
                 else -> push(Screen.Setup(then = flow))
             }
         }
@@ -542,6 +558,7 @@ class MainActivity : FragmentActivity() {
                     FlowKind.SendMoney -> amount?.let { "Send $it?" } ?: "Send money?"
                     FlowKind.CashOut -> amount?.let { "Cash out $it?" } ?: "Cash out?"
                     FlowKind.Balance -> "Check your balance?"
+                    FlowKind.Recharge -> amount?.let { "Recharge $it?" } ?: "Recharge?"
                 }
                 sheet = askFingerprint(
                     title = title,
@@ -649,6 +666,7 @@ class MainActivity : FragmentActivity() {
                 }
                 showResult(s.flow, state.outcome)
                 if (state.outcome is Outcome.Success && s.flow.kind == FlowKind.Payment) prefs.scanLearned = true
+                Transaction.of(s.flow, state.outcome, System.currentTimeMillis())?.let { History.add(this@MainActivity, it) }
                 UssdSession.clear()
             }
         }
@@ -750,6 +768,8 @@ class MainActivity : FragmentActivity() {
                 onSend = { push(Screen.Number(FlowKind.SendMoney, "", null)) },
                 onCashOut = { push(Screen.Number(FlowKind.CashOut, "", null)) },
                 onBalance = { start(Flows.balance()) },
+                onRecharge = { push(Screen.Recharge) },
+                onHistory = { push(Screen.History) },
                 onSetup = { push(Screen.Setup(then = null)) },
                 onRedoSetup = { push(Screen.Setup(then = null, fromStart = true)) },
                 onOneTap = { push(Screen.OneTap()) },
@@ -760,6 +780,10 @@ class MainActivity : FragmentActivity() {
                 updateAvailable = release != null,
                 design = prefs.homeDesign,
                 onDesign = { prefs.homeDesign = it },
+                // Not under a sheet (the One Tap offer can come up on the same open), nor behind another screen.
+                hintDesign = fake == null && prefs.opens >= 3 && !prefs.designHinted && stack.lastOrNull() == Screen.Home &&
+                    !updateUp && !offering && !sharing,
+                onHinted = { prefs.designHinted = true },
               )
             }
             is Screen.Scan -> ScanScreen(
@@ -780,6 +804,33 @@ class MainActivity : FragmentActivity() {
                 onContinue = { number, reference -> push(Screen.Amount(screen.kind, number, screen.groups, reference)) },
                 onBack = ::pop,
             )
+            Screen.Recharge -> RechargeNumberScreen(
+                sims = Dialer.sims(this),
+                simNumber = prefs::simNumber,
+                onSaveSimNumber = { id, number -> if (number == null) prefs.forgetSimNumber(id) else prefs.setSimNumber(id, number) },
+                onContinue = { number, operator, postpaid ->
+                    push(Screen.Amount(FlowKind.Recharge, number, operator = operator, postpaid = postpaid))
+                },
+                onBack = ::pop,
+            )
+            Screen.History -> {
+                val items by History.items.collectAsState()
+                LaunchedEffect(Unit) { History.load(this@MainActivity) }
+                HistoryScreen(
+                    items = items ?: History.load(this),
+                    onOpen = { push(Screen.Past(it)) },
+                    onClear = { History.clear(this) },
+                    onBack = ::pop,
+                )
+            }
+            is Screen.Past -> ResultScreen(
+                flow = screen.tx.flow,
+                outcome = screen.tx.outcome,
+                onRetry = {},
+                onCheckBalance = {},
+                onDone = ::pop,
+                pastAt = screen.tx.at,
+            )
             is Screen.Amount -> AmountScreen(
                 kind = screen.kind,
                 number = screen.number,
@@ -791,11 +842,16 @@ class MainActivity : FragmentActivity() {
                             FlowKind.SendMoney -> Flows.sendMoney(screen.number, amount, screen.reference)
                             FlowKind.CashOut -> Flows.cashOut(screen.number, amount)
                             FlowKind.Balance -> Flows.balance()
+                            FlowKind.Recharge -> Flows.recharge(
+                                screen.number, amount, screen.operator ?: Operator.Grameenphone, screen.postpaid,
+                            )
                         }.copy(groups = screen.groups),
                     )
                 },
                 onBack = ::pop,
                 onCancel = ::home,
+                operator = screen.operator,
+                postpaid = screen.postpaid,
             )
             // The same screen the cover shows over the phone's dialogs; seen here if the cover can't be drawn.
             Screen.Running -> RunOverlay()

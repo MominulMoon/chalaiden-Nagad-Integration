@@ -92,6 +92,8 @@ fun ResultScreen(
     wave: Boolean = false,
     waveFrom: ImageBitmap? = null,
     onWaveDone: () -> Unit = {},
+    /** Opened from History: when it happened, instead of now. No note, no haptic: it's a record, not news. */
+    pastAt: Long? = null,
 ) {
     // Taken once: the wave plays as the screen arrives, and never again if it recomposes.
     val waving = remember { wave }
@@ -99,9 +101,9 @@ fun ResultScreen(
     val source = remember { WaveSource() }
     // The badge waits for the wave to uncover it, so its spring and the haptic land as it is seen.
     var badgeIn by remember { mutableStateOf(!waving) }
-    if (!waving) return ResultBody(flow, outcome, badgeIn = true, source, onRetry, onCheckBalance, onDone)
+    if (!waving) return ResultBody(flow, outcome, badgeIn = true, source, onRetry, onCheckBalance, onDone, pastAt)
     DistortionWave(from, source, Modifier.fillMaxSize(), onReveal = { badgeIn = true }, onFinish = onWaveDone) {
-        ResultBody(flow, outcome, badgeIn, source, onRetry, onCheckBalance, onDone)
+        ResultBody(flow, outcome, badgeIn, source, onRetry, onCheckBalance, onDone, pastAt)
     }
 }
 
@@ -114,15 +116,16 @@ private fun ResultBody(
     onRetry: () -> Unit,
     onCheckBalance: () -> Unit,
     onDone: () -> Unit,
+    pastAt: Long?,
 ) {
     val t = tokens
     val context = LocalContext.current
     val haptics = LocalHapticFeedback.current
-    val time = remember { Date() }
+    val time = remember { pastAt?.let(::Date) ?: Date() }
     var cooldown by remember { mutableIntStateOf(RETRY_COOLDOWN_SECONDS) }
     LaunchedEffect(Unit) { while (cooldown > 0) { delay(1000); cooldown-- } }
 
-    val (title, note) = describe(flow, outcome)
+    val (title, note) = describe(flow, outcome).let { (title, note) -> title to note.takeIf { pastAt == null } }
     val good = outcome is Outcome.Success
     val canRetry = outcome is Outcome.Cancelled || (outcome is Outcome.Failed && !outcome.pinSent)
 
@@ -138,7 +141,12 @@ private fun ResultBody(
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         Box(Modifier.fillMaxWidth().heightIn(min = room), contentAlignment = BiasAlignment(-1f, -0.3f)) {
         Column(Modifier.fillMaxWidth().padding(vertical = 16.dp)) {
-            if (badgeIn) OutcomeBadge(flow, outcome) { haptics.performHapticFeedback(HapticFeedbackType.LongPress) }
+            // From History: says it's a record, so the tick and "Paid" aren't read as a payment just made.
+            if (pastAt != null) {
+                Text("Saved receipt", style = Type.label, color = soft)
+                Spacer(Modifier.height(12.dp))
+            }
+            if (badgeIn) OutcomeBadge(flow, outcome) { if (pastAt == null) haptics.performHapticFeedback(HapticFeedbackType.LongPress) }
             else Spacer(Modifier.size(64.dp))
             Spacer(Modifier.height(20.dp))
             Text(title, style = Type.display, color = fg)
@@ -177,8 +185,7 @@ private fun ResultBody(
             }
             flow.recipient?.let {
                 Spacer(Modifier.height(if (outcome is Outcome.Success) 16.dp else 12.dp))
-                Text(if (flow.kind == FlowKind.Payment) "To shop" else if (flow.kind == FlowKind.CashOut) "To agent" else "To",
-                    style = Type.label, color = soft)
+                Text(recipientLabel(flow.kind, flow.operator, flow.postpaid), style = Type.label, color = soft)
                 Spacer(Modifier.height(2.dp))
                 NumberRail(it, groups = flow.groups ?: PhoneGroups, compact = true)
             }
@@ -291,6 +298,7 @@ private fun OutcomeBadge(flow: UssdFlow, outcome: Outcome, onPaid: () -> Unit) {
 private fun notDone(kind: FlowKind) = when (kind) {
     FlowKind.Payment -> "paid"
     FlowKind.CashOut -> "cashed out"
+    FlowKind.Recharge -> "recharged"
     else -> "sent"
 }
 
@@ -300,6 +308,7 @@ private fun describe(flow: UssdFlow, outcome: Outcome): Pair<String, String?> {
         FlowKind.SendMoney -> "Sent"
         FlowKind.CashOut -> "Cashed out"
         FlowKind.Balance -> "Your balance"
+        FlowKind.Recharge -> "Recharged"
     }
     return when (outcome) {
         is Outcome.Success -> done to when (flow.kind) {
@@ -399,6 +408,7 @@ private class Receipt(context: Context) {
         val kindLabel = when (flow.kind) {
             FlowKind.Payment -> "Payment"
             FlowKind.CashOut -> "Cash out"
+            FlowKind.Recharge -> "Mobile recharge"
             else -> "Send money"
         }
         pc.drawText(kindLabel, right - kind.measureText(kindLabel), baseline(kind, y + markH / 2), kind)
@@ -418,6 +428,7 @@ private class Receipt(context: Context) {
         val done = when (flow.kind) {
             FlowKind.Payment -> "Paid"
             FlowKind.CashOut -> "Cashed out"
+            FlowKind.Recharge -> "Recharged"
             else -> "Sent"
         }
         pc.drawText(done, left + d + 24f, baseline(verb, y + d / 2), verb)

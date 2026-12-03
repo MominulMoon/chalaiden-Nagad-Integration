@@ -97,6 +97,26 @@ object AppIcons {
         moveTo(4f, 16f); lineTo(9f, 11f); lineTo(14f, 16f); moveTo(13f, 14f); lineTo(15.5f, 11.5f); lineTo(20f, 16f)
     }
 
+    /**
+     * An arrow coming in through a phone's side: money going to the phone, Mobile recharge. A phone's own
+     * proportions and a home bar, so it doesn't read as a battery charging (a plus on a narrow body did).
+     */
+    val Recharge = svg(
+        "recharge",
+        // The side is open where the arrow passes through it.
+        "M9.5 8V5A1.5 1.5 0 0 1 11 3.5h7A1.5 1.5 0 0 1 19.5 5v14a1.5 1.5 0 0 1-1.5 1.5h-7A1.5 1.5 0 0 1 9.5 19v-3",
+        "M13 17h3",
+        "M3.5 12h10M11 9.5l2.5 2.5-2.5 2.5", // arms short of the open side, so their caps don't join it
+    )
+
+    /** Clock hands with an arrow turning back round them: History. Lucide's "history" (ISC). */
+    val History = svg(
+        "history",
+        "M3 12a9 9 0 1 0 9-9a9.75 9.75 0 0 0-6.74 2.74L3 8",
+        "M3 3v5h5",
+        "M12 7v5l4 2",
+    )
+
     val Person = stroke("person") {
         moveTo(12f, 4f); arcTo(4f, 4f, 0f, true, true, 11.99f, 4f)
         moveTo(4.5f, 20f); curveTo(5.5f, 15.5f, 18.5f, 15.5f, 19.5f, 20f)
@@ -164,7 +184,7 @@ object AppIcons {
                 addPath(
                     pathData = addPathNodes(it),
                     stroke = SolidColor(Color.Black),
-                    strokeLineWidth = 2.2f,
+                    strokeLineWidth = 1.7f,
                     strokeLineCap = StrokeCap.Round,
                     strokeLineJoin = StrokeJoin.Round,
                 )
@@ -174,7 +194,7 @@ object AppIcons {
     private fun stroke(name: String, block: PathBuilder.() -> Unit): ImageVector =
         ImageVector.Builder(name, 24.dp, 24.dp, 24f, 24f).path(
             stroke = SolidColor(Color.Black),
-            strokeLineWidth = 2.2f,
+            strokeLineWidth = 1.7f,
             strokeLineCap = StrokeCap.Round,
             strokeLineJoin = StrokeJoin.Round,
             pathBuilder = block,

@@ -140,6 +140,7 @@ private fun Header(flow: UssdFlow, running: Boolean) {
         FlowKind.SendMoney -> if (running) "Sending" else "Send"
         FlowKind.CashOut -> if (running) "Cashing out" else "Cash out"
         FlowKind.Balance -> "Checking balance"
+        FlowKind.Recharge -> if (running) "Recharging" else "Recharge"
     }
     Text(verb, style = Type.title, color = t.inkSoft)
     if (flow.amount != null) {
@@ -148,7 +149,7 @@ private fun Header(flow: UssdFlow, running: Boolean) {
     flow.recipient?.let {
         Spacer(Modifier.height(12.dp))
         Text(
-            when (flow.kind) { FlowKind.Payment -> "To shop"; FlowKind.CashOut -> "To agent"; else -> "To" },
+            recipientLabel(flow.kind, flow.operator, flow.postpaid),
             style = Type.label, color = t.inkSoft,
         )
         Spacer(Modifier.height(2.dp))
@@ -161,6 +162,7 @@ private fun holdLabel(kind: FlowKind) = when (kind) {
     FlowKind.SendMoney -> "Hold to send"
     FlowKind.CashOut -> "Hold to cash out"
     FlowKind.Balance -> "Check balance" // tapped, not held: see PinStep
+    FlowKind.Recharge -> "Hold to recharge"
 }
 
 /**

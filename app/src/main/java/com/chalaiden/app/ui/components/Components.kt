@@ -16,6 +16,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
@@ -27,6 +28,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -196,13 +198,13 @@ fun ActionTile(icon: ImageVector, label: String, primary: Boolean = false, modif
     val ink = if (primary) t.bg else t.ink
     val shape = RoundedCornerShape(24.dp)
     Column(
-        modifier.heightIn(min = 112.dp).pressScale(press, 0.97f).clip(shape).background(if (primary) t.ink else t.surface)
+        modifier.heightIn(min = 100.dp).pressScale(press, 0.97f).clip(shape).background(if (primary) t.ink else t.surface)
             .clickable(interactionSource = press, indication = LocalIndication.current, role = Role.Button, onClick = onClick)
             .padding(18.dp),
         verticalArrangement = Arrangement.SpaceBetween,
     ) {
         Icon(icon, contentDescription = null, tint = ink, modifier = Modifier.size(28.dp))
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(12.dp))
         BasicText(
             label,
             style = Type.title.copy(color = ink),
@@ -213,20 +215,65 @@ fun ActionTile(icon: ImageVector, label: String, primary: Boolean = false, modif
     }
 }
 
+/**
+ * A secondary action under the two tiles: a softly rounded square holding a line icon, its label under it.
+ * The whole cell is the target. Labels wrap to two lines rather than shrink, so the user's text size is kept.
+ */
+@Composable
+fun ActionSquare(icon: ImageVector, label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val t = tokens
+    val press = remember { MutableInteractionSource() }
+    Column(
+        modifier.clip(RoundedCornerShape(20.dp))
+            .clickable(interactionSource = press, indication = null, role = Role.Button, onClick = onClick),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        // As wide as its column, so a row of them lines up with the tiles above on the same 12dp gaps; capped,
+        // so two to a row at a large text size don't turn into slabs.
+        Box(
+            Modifier.widthIn(max = 96.dp).fillMaxWidth().aspectRatio(1f).pressScale(press, 0.96f)
+                .clip(RoundedCornerShape(20.dp)).background(t.surface).indication(press, LocalIndication.current),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(icon, contentDescription = null, tint = t.ink, modifier = Modifier.size(26.dp))
+        }
+        Spacer(Modifier.height(8.dp))
+        Text(label, style = Type.label, color = t.ink, textAlign = TextAlign.Center, maxLines = 2)
+    }
+}
+
 /** Small pill with an icon, for secondary ways in (contacts, paste, scan). */
 @Composable
-fun Chip(icon: ImageVector, label: String, onClick: () -> Unit) {
+fun Chip(icon: ImageVector?, label: String, onClick: () -> Unit) {
+    val t = tokens
+    Chip(label, leading = icon?.let { { Icon(it, contentDescription = null, tint = t.ink, modifier = Modifier.size(18.dp)) } }, onClick = onClick)
+}
+
+/** [Chip] with any mark in front, such as an operator's logo; none when [leading] is null. */
+@Composable
+fun Chip(
+    label: String,
+    leading: (@Composable () -> Unit)?,
+    /** With a long press as well: what it does, read out by TalkBack, and the action. */
+    longClick: Pair<String, () -> Unit>? = null,
+    onClick: () -> Unit,
+) {
     val t = tokens
     val press = remember { MutableInteractionSource() }
     // 44dp to see, 48dp to hit: the touch target reaches past the pill.
     Row(
         Modifier.minimumInteractiveComponentSize().pressScale(press).heightIn(min = 44.dp).clip(RoundedCornerShape(50)).background(t.raised)
-            .clickable(interactionSource = press, indication = LocalIndication.current, role = Role.Button, onClick = onClick)
-            .padding(start = 14.dp, end = 16.dp),
+            .combinedClickable(
+                interactionSource = press, indication = LocalIndication.current, role = Role.Button,
+                onLongClickLabel = longClick?.first, onLongClick = longClick?.second, onClick = onClick,
+            )
+            .padding(start = if (leading != null) 14.dp else 18.dp, end = if (leading != null) 16.dp else 18.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(icon, contentDescription = null, tint = t.ink, modifier = Modifier.size(18.dp))
-        Spacer(Modifier.width(8.dp))
+        if (leading != null) {
+            leading()
+            Spacer(Modifier.width(8.dp))
+        }
         Text(label, style = Type.label, color = t.ink)
     }
 }

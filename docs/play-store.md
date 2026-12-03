@@ -66,7 +66,7 @@ Declare: mobile money / payments helper. It doesn't hold funds, lend, or process
 
 | Permission | Why |
 | --- | --- |
-| `CALL_PHONE` | Dials `*247#` on the chosen SIM |
+| `CALL_PHONE` | Dials `*247#` on the chosen SIM, and asks each SIM's operator for its own number (`*2#` and the like, with no dialog) for Mobile recharge |
 | `READ_PHONE_STATE` | Lists the SIMs so the user picks the one bKash is on |
 | `CAMERA` | Scans a merchant's QR card or number, on the phone |
 | `SYSTEM_ALERT_WINDOW` | Guided mode's helper card, shown over the phone app's *247# dialog |

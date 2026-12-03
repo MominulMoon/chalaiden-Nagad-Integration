@@ -87,6 +87,7 @@ import com.chalaiden.app.ui.theme.Type
 import com.chalaiden.app.ui.theme.tokens
 import com.chalaiden.app.ussd.FlowKind
 import com.chalaiden.app.ussd.Flows
+import com.chalaiden.app.ussd.Operator
 
 /**
  * Confirm or type the recipient number. When it came from the camera, the crop sits on top
@@ -176,15 +177,11 @@ fun NumberScreen(
                     }
                     .semantics { customActions = listOf(CustomAccessibilityAction("Paste") { paste(); true }) },
             )
-            // Only a wrong number, or the reminder to check a scanned one: the chips sit right under the number.
-            val note = when {
-                valid -> if (crop != null) "Check every digit against the photo." else null
-                number.length == 11 -> "That isn't a mobile number. It should start with 013 to 019."
-                else -> null
-            }
-            if (note != null) {
+            // Only a wrong number: the chips sit right under the number.
+            val wrong = !valid && number.length == 11
+            if (wrong) {
                 Spacer(Modifier.height(10.dp))
-                Text(note, style = Type.label, color = if (valid) t.inkSoft else t.error)
+                Text("That isn't a mobile number. It should start with 013 to 019.", style = Type.label, color = t.error)
             }
             if (crop == null) {
                 FlowRow(
@@ -196,9 +193,9 @@ fun NumberScreen(
                     if (onScan != null) Chip(AppIcons.Scan, "Scan") { onScan() }
                 }
             }
-            // The note's room, kept below the chips when there's no note: the chips move up to the number,
-            // and Add reference (or its field) stays where it was.
-            if (takesReference && note == null) {
+            // The wrong-number line's room, kept below the chips when it isn't showing: the chips move up to
+            // the number, and Add reference (or its field) stays where it was.
+            if (takesReference && !wrong) {
                 Spacer(Modifier.height(10.dp + with(LocalDensity.current) { Type.label.lineHeight.toDp() }))
             }
             if (takesReference && !showReference) {
@@ -258,6 +255,8 @@ fun AmountScreen(
     onPay: (amount: String) -> Unit,
     onBack: () -> Unit,
     onCancel: () -> Unit,
+    operator: Operator? = null,
+    postpaid: Boolean = false,
 ) {
     val t = tokens
     var amount by rememberSaveable { mutableStateOf("") }
@@ -268,6 +267,7 @@ fun AmountScreen(
     val verb = when (kind) {
         FlowKind.Payment -> "Pay"
         FlowKind.CashOut -> "Cash out"
+        FlowKind.Recharge -> "Recharge"
         else -> "Send"
     }
 
@@ -276,6 +276,7 @@ fun AmountScreen(
             when (kind) {
                 FlowKind.Payment -> "Pay shop"
                 FlowKind.CashOut -> "Cash out"
+                FlowKind.Recharge -> "Mobile recharge"
                 else -> "Send money"
             },
             onBack,
@@ -291,14 +292,7 @@ fun AmountScreen(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(Modifier.weight(1f)) {
-                    Text(
-                        when (kind) {
-                            FlowKind.Payment -> "To shop"
-                            FlowKind.CashOut -> "To agent"
-                            else -> "To"
-                        },
-                        style = Type.label, color = t.inkSoft,
-                    )
+                    Text(recipientLabel(kind, operator, postpaid), style = Type.label, color = t.inkSoft)
                     Spacer(Modifier.height(2.dp))
                     NumberRail(number, groups = groups ?: PhoneGroups, compact = true)
                 }
@@ -356,6 +350,14 @@ fun AmountScreen(
                             .padding(horizontal = 12.dp, vertical = 13.dp),
                     )
                 }
+                // Recharge: the usual amounts, one tap each. Picking one replaces what was typed.
+                if (kind == FlowKind.Recharge) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 4.dp)) {
+                        listOf("20", "50", "100", "200").forEach { quick ->
+                            Chip(null, quick) { amount = quick }
+                        }
+                    }
+                }
             }
             Keypad(
                 // Typing edits the total itself, and the charge stops being marked as added.
@@ -385,14 +387,14 @@ private fun pasted(context: Context): String? {
 }
 
 /** System contact picker for phone numbers; grants one-off read access, no contacts permission. */
-private class PickPhone : ActivityResultContract<Unit, String?>() {
+internal class PickPhone : ActivityResultContract<Unit, String?>() {
     override fun createIntent(context: Context, input: Unit) =
         Intent(Intent.ACTION_PICK, ContactsContract.CommonDataKinds.Phone.CONTENT_URI)
 
     override fun parseResult(resultCode: Int, intent: Intent?): String? = intent?.data?.toString()
 }
 
-private fun phoneFromContactUri(context: Context, uri: Uri): String? =
+internal fun phoneFromContactUri(context: Context, uri: Uri): String? =
     context.contentResolver.query(uri, arrayOf(ContactsContract.CommonDataKinds.Phone.NUMBER), null, null, null)?.use {
         if (it.moveToFirst()) it.getString(0) else null
     }

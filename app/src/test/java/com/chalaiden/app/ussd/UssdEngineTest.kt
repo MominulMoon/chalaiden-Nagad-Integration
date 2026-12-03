@@ -331,4 +331,42 @@ class UssdEngineTest {
         assertEquals("table 4", Flows.cleanReference("table <4>"))
         assertEquals("noref", Flows.cleanReference("no-ref"))
     }
+
+    /** Mobile Recharge on a Grameenphone SIM, 2026-12-03. */
+    private val operators = "Mobile Recharge\n1 Robi\n2 Cirkle (Airtel)\n3 Banglalink\n4 Grameenphone\n5 Teletalk\n0 Main Menu"
+    private val gpTypes = "1 Prepaid\n2 Postpaid\n3 skitto\n4 Auto-Recharge\n5 Best Offers\n6 Internet packs\n7 Voice packs\n8 Bundle Packs"
+    private val rechargeConfirm = "Mobile Recharge\nTo: 01302277488\nAmount: Tk 20\n" +
+        "To know if the amount is for recharge offer, contact mobile operator.\nEnter Menu PIN to confirm:"
+
+    @Test fun grameenphoneRechargeWalksToPin() {
+        val e = UssdEngine(Flows.recharge("01302277488", "20", Operator.Grameenphone, postpaid = false))
+        e.presetPin("12345")
+        assertEquals(Action.Reply("3"), e.onDialog(prompt(menu)))
+        assertEquals(Action.Reply("4"), e.onDialog(prompt(operators)))
+        assertEquals(Action.Reply("1"), e.onDialog(prompt(gpTypes)))
+        // No "Enter Other Number" on Grameenphone: the number prompt answers the next step.
+        assertEquals(Action.Reply("01302277488"), e.onDialog(prompt("Enter Grameenphone Mobile No:")))
+        assertEquals(Action.Reply("20"),
+            e.onDialog(prompt("10TK Cashback-500 Minutes 30 Days-339TK Recharge\nEnter Recharge Amount:")))
+        assertEquals("12345", (e.onDialog(prompt(rechargeConfirm)) as Action.Reply).text)
+    }
+
+    @Test fun airtelIsFoundUnderItsNewNameAndAsksForTheOtherNumber() {
+        val e = UssdEngine(Flows.recharge("01612345678", "50", Operator.Airtel, postpaid = true))
+        e.onDialog(prompt(menu))
+        assertEquals(Action.Reply("2"), e.onDialog(prompt(operators)))
+        assertEquals(Action.Reply("2"), e.onDialog(prompt("1 Prepaid\n2 Postpaid\n3 Auto-Recharge\n4 Best Offers")))
+        assertEquals(Action.Reply("2"), e.onDialog(prompt("1. My Number- 01302277488\n2. Enter Other Number")))
+        assertEquals(Action.Reply("01612345678"), e.onDialog(prompt("Enter Mobile No:")))
+    }
+
+    @Test fun operatorFromPrefixAndCarrierName() {
+        assertEquals(Operator.Grameenphone, Operator.forNumber("01302277488"))
+        assertEquals(Operator.Banglalink, Operator.forNumber("01412345678"))
+        assertEquals(Operator.Airtel, Operator.forNumber("01612345678"))
+        assertEquals(Operator.Robi, Operator.forCarrier("Robi Axiata"))
+        assertEquals(Operator.Airtel, Operator.forCarrier("Cirkle"))
+        assertEquals(Operator.Grameenphone, Operator.forCarrier("GrameenPhone"))
+        assertEquals(null, Operator.forCarrier("Vodafone"))
+    }
 }
