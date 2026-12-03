@@ -104,6 +104,14 @@ object AppIcons {
         "M12.8 7 10.5 12h3l-2.3 5",
     )
 
+    /** A slip with a torn edge and two lines: History, the receipts kept on the phone. */
+    val History = svg(
+        "history",
+        "M6.5 3h11v17.5l-1.83-1.25-1.84 1.25-1.83-1.25-1.83 1.25-1.84-1.25-1.83 1.25z",
+        "M9.5 8.5h5",
+        "M9.5 12.5h5",
+    )
+
     val Person = stroke("person") {
         moveTo(12f, 4f); arcTo(4f, 4f, 0f, true, true, 11.99f, 4f)
         moveTo(4.5f, 20f); curveTo(5.5f, 15.5f, 18.5f, 15.5f, 19.5f, 20f)

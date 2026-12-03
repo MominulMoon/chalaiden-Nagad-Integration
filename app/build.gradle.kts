@@ -101,6 +101,8 @@ dependencies {
     implementation("dev.rikka.shizuku:provider:$shizuku")
 
     testImplementation("junit:junit:4.13.2")
+    // Android's org.json is a stub in unit tests; the real one, for History's file format.
+    testImplementation("org.json:json:20240303")
     // On-device OCR checks against real card photos (ML Kit only runs on Android).
     androidTestImplementation("androidx.test:runner:1.6.2")
     androidTestImplementation("androidx.test.ext:junit:1.2.1")

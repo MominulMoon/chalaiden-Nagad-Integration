@@ -59,6 +59,9 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.drop
 import com.chalaiden.app.ui.AmountScreen
 import com.chalaiden.app.ui.HomeScreen
+import com.chalaiden.app.ui.HistoryScreen
+import com.chalaiden.app.ussd.History
+import com.chalaiden.app.ussd.Transaction
 import com.chalaiden.app.ui.GuideCover
 import com.chalaiden.app.ui.NumberScreen
 import com.chalaiden.app.ui.RechargeNumberScreen
@@ -114,6 +117,9 @@ private sealed interface Screen {
         val operator: Operator? = null, val postpaid: Boolean = false,
     ) : Screen
     data object Recharge : Screen
+    data object History : Screen
+    /** A transaction from History, shown as its result was. */
+    data class Past(val tx: Transaction) : Screen
     data object Running : Screen
     data class Result(val flow: UssdFlow, val outcome: Outcome, val wave: Boolean = false) : Screen
     /** [fromStart]: opened from the menu, so the steps run again from the first rather than jumping to what's missing. */
@@ -659,6 +665,7 @@ class MainActivity : FragmentActivity() {
                 }
                 showResult(s.flow, state.outcome)
                 if (state.outcome is Outcome.Success && s.flow.kind == FlowKind.Payment) prefs.scanLearned = true
+                Transaction.of(s.flow, state.outcome, System.currentTimeMillis())?.let { History.add(this@MainActivity, it) }
                 UssdSession.clear()
             }
         }
@@ -761,6 +768,7 @@ class MainActivity : FragmentActivity() {
                 onCashOut = { push(Screen.Number(FlowKind.CashOut, "", null)) },
                 onBalance = { start(Flows.balance()) },
                 onRecharge = { push(Screen.Recharge) },
+                onHistory = { push(Screen.History) },
                 onSetup = { push(Screen.Setup(then = null)) },
                 onRedoSetup = { push(Screen.Setup(then = null, fromStart = true)) },
                 onOneTap = { push(Screen.OneTap()) },
@@ -799,6 +807,24 @@ class MainActivity : FragmentActivity() {
                     push(Screen.Amount(FlowKind.Recharge, number, operator = operator, postpaid = postpaid))
                 },
                 onBack = ::pop,
+            )
+            Screen.History -> {
+                val items by History.items.collectAsState()
+                LaunchedEffect(Unit) { History.load(this@MainActivity) }
+                HistoryScreen(
+                    items = items ?: History.load(this),
+                    onOpen = { push(Screen.Past(it)) },
+                    onClear = { History.clear(this) },
+                    onBack = ::pop,
+                )
+            }
+            is Screen.Past -> ResultScreen(
+                flow = screen.tx.flow,
+                outcome = screen.tx.outcome,
+                onRetry = {},
+                onCheckBalance = {},
+                onDone = ::pop,
+                pastAt = screen.tx.at,
             )
             is Screen.Amount -> AmountScreen(
                 kind = screen.kind,

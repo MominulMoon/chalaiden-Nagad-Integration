@@ -121,6 +121,7 @@ fun HomeScreen(
     onCashOut: () -> Unit,
     onBalance: () -> Unit,
     onRecharge: () -> Unit,
+    onHistory: () -> Unit,
     /** The "Finish setup" callout: straight to the step that's missing. */
     onSetup: () -> Unit,
     /** Setup in the menu: the steps again from the first. */
@@ -203,8 +204,11 @@ fun HomeScreen(
                         ActionTile(AppIcons.CashOut, "Cash out", modifier = Modifier.weight(1f).fillMaxHeight(), onClick = onCashOut)
                         ActionTile(AppIcons.Taka, "Balance", modifier = Modifier.weight(1f).fillMaxHeight(), onClick = onBalance)
                     }
-                    // Under the four, flat, so they keep their size: recharge is used less than paying.
-                    ActionRow(AppIcons.Recharge, "Recharge", onClick = onRecharge)
+                    // Under the four, flat, so they keep their size: these are used less than paying.
+                    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        ActionRow(AppIcons.Recharge, "Recharge", Modifier.weight(1f).fillMaxHeight(), onClick = onRecharge)
+                        ActionRow(AppIcons.History, "History", Modifier.weight(1f).fillMaxHeight(), onClick = onHistory)
+                    }
                 }
                 Spacer(Modifier.height(24.dp))
             }

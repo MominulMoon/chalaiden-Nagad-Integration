@@ -222,12 +222,19 @@ fun ActionRow(icon: ImageVector, label: String, modifier: Modifier = Modifier, o
     Row(
         modifier.fillMaxWidth().heightIn(min = 72.dp).pressScale(press, 0.98f).clip(RoundedCornerShape(24.dp)).background(t.surface)
             .clickable(interactionSource = press, indication = LocalIndication.current, role = Role.Button, onClick = onClick)
-            .padding(horizontal = 18.dp, vertical = 14.dp),
+            .padding(horizontal = 16.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(icon, contentDescription = null, tint = t.ink, modifier = Modifier.size(28.dp))
-        Spacer(Modifier.width(14.dp))
-        Text(label, style = Type.title, color = t.ink, maxLines = 1)
+        Icon(icon, contentDescription = null, tint = t.ink, modifier = Modifier.size(26.dp))
+        Spacer(Modifier.width(12.dp))
+        // Two share a row on Home, so a long label shrinks to fit rather than being cut ("Recharg").
+        BasicText(
+            label,
+            style = Type.title.copy(color = t.ink),
+            maxLines = 1,
+            softWrap = false,
+            autoSize = TextAutoSize.StepBased(minFontSize = 10.sp, maxFontSize = Type.title.fontSize, stepSize = 0.5.sp),
+        )
     }
 }
 
