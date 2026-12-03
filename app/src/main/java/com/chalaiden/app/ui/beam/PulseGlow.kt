@@ -76,6 +76,9 @@ private class Pulse(
         val BLOOM_BLUR = 8.dp
         const val MONO_OPACITY = 0.5f
 
+        /** Colorful at full strength read as loud on the run screen; toned down a little. */
+        const val COLORFUL_OPACITY = 0.65f
+
         /**
          * On top of the web's layer opacities: at its own strength, a whole screen's edge was barely
          * noticeable (OnePlus CPH2767, 2026-12-03). The inner glow gets the most.
@@ -233,8 +236,8 @@ private class PulseInner(private val pulse: Pulse, private val frame: BeamFrame)
         val hue = if (frame.mono) 0f else (t / Pulse.HUE_PERIOD % 1f) * 360f
         filterMatrix(hue, pulse.brightness, pulse.saturation, matrix)
         shader.setFloatUniform("uCM", matrix)
-        val mono = if (frame.mono) Pulse.MONO_OPACITY else 1f
-        shader.setFloatUniform("uOpacity", frame.fade() * mono * opacity)
+        val palette = if (frame.mono) Pulse.MONO_OPACITY else Pulse.COLORFUL_OPACITY
+        shader.setFloatUniform("uOpacity", frame.fade() * palette * opacity)
         drawRect(ShaderBrush(shader))
     }
 }

@@ -50,7 +50,7 @@ fun BeamLabScreen(onBack: () -> Unit) {
     var rotate by remember { mutableStateOf(false) }
     var line by remember { mutableStateOf(false) }
     var look by remember { mutableStateOf(BeamLook.Glow) }
-    var colors by remember { mutableStateOf(BeamColors.Mono) }
+    var colors by remember { mutableStateOf(BeamColors.Colorful) }
     var on by remember { mutableStateOf(true) }
     val type = when {
         !rotate -> BeamType.PulseInner

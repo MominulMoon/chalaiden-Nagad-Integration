@@ -23,7 +23,10 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.systemBars
+import com.chalaiden.app.ui.beam.BeamColors
+import com.chalaiden.app.ui.beam.BeamLook
 import com.chalaiden.app.ui.beam.BeamStyle
+import com.chalaiden.app.ui.beam.BeamType
 import com.chalaiden.app.ui.beam.BorderBeam
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
@@ -108,7 +111,7 @@ fun RunOverlay(bars: PaddingValues? = null) {
             if (s == null || closing) Waiting("Closing the bKash menu…") else RunSteps(s, shown)
         }
         // Round the screen's edge, outside the bars' padding, while bKash's menu is walked with the PIN in.
-        BorderBeam(active = s != null && !closing && s.confirmed, BeamStyle(), Modifier.matchParentSize())
+        BorderBeam(active = s != null && !closing && s.confirmed, RunBeam, Modifier.matchParentSize())
     }
 }
 
@@ -142,6 +145,9 @@ private fun RunSteps(s: UssdSession.Snapshot, shown: Int?) {
         }
     }
 }
+
+/** The run screen's beam, picked in the Beam lab. */
+private val RunBeam = BeamStyle(BeamType.PulseInner, BeamLook.Glow, BeamColors.Colorful)
 
 private enum class Phase { Pin, Progress, Fee, Confirming }
 
