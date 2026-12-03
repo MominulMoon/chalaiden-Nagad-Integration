@@ -169,6 +169,12 @@ class Prefs(context: Context) {
      * A payment has gone through once. A single flag, not a record of the payment; Chalaiden keeps no
      * history. It folded Home's "What to scan" lesson into a link; nothing reads it since the lesson left Home.
      */
+    /** The SIM's own number, typed once for Mobile recharge: Android doesn't know it on most phones here. */
+    fun simNumber(subscriptionId: Int): String? = sp.getString("sim_number_$subscriptionId", null)
+
+    fun setSimNumber(subscriptionId: Int, number: String?) =
+        sp.edit().apply { if (number == null) remove("sim_number_$subscriptionId") else putString("sim_number_$subscriptionId", number) }.apply()
+
     var scanLearned: Boolean
         get() = sp.getBoolean("scan_learned", false)
         set(value) = sp.edit().putBoolean("scan_learned", value).apply()

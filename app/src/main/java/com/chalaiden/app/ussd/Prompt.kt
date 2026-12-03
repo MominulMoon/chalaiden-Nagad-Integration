@@ -41,6 +41,10 @@ object Prompt {
 
     fun optionFor(text: String, label: String): String? = menuOptions(text)[label.lowercase()]
 
+    /** The first entry whose label [match] finds, for labels bKash words differently ("Cirkle (Airtel)"). */
+    fun optionMatching(text: String, match: Regex): String? =
+        menuOptions(text).entries.firstOrNull { match.containsMatchIn(it.key) }?.value
+
     /** "Do you want to continue? 1 - Yes 2 - No", shown when the last session was left unfinished. */
     fun isResumeOffer(text: String): Boolean =
         text.contains("want to continue", ignoreCase = true) && optionFor(text, "No") != null

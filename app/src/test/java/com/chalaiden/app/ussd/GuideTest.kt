@@ -57,4 +57,13 @@ class GuideTest {
         GuideSession.end(GuideSession.End.Closed)
         assertNull(GuideSession.state.value)
     }
+
+    @Test fun rechargeShowsOtherNumberOnlyWhereAsked() {
+        val gp = Guide.steps(Flows.recharge("01302277488", "20", Operator.Grameenphone, false))
+        assertEquals(listOf("Choose Mobile Recharge", "Choose Grameenphone", "Choose Prepaid", "Type the mobile number",
+            "Type the amount", "Enter your PIN"), gp.map { it.title })
+        assertTrue(gp[1].hint!!.startsWith("Usually 4"))
+        val airtel = Guide.steps(Flows.recharge("01612345678", "20", Operator.Airtel, true))
+        assertEquals("Choose Enter Other Number", airtel[3].title)
+    }
 }
