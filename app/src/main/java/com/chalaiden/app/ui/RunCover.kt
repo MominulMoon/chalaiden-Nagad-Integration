@@ -4,7 +4,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import android.content.Context
-import android.content.res.Configuration
 import android.graphics.PixelFormat
 import android.graphics.Rect
 import android.os.Build
@@ -128,14 +127,12 @@ object RunCover {
         // An accessibility overlay sits above the system bars and is told of no insets, so RunOverlay's
         // own bar padding comes out as zero and the screen jumped up by the status bar's height
         // (OnePlus CPH2767, Android 16, 2026-11-23). It is padded here by the bars' real sizes instead.
-        // Being above the status bar, it also painted over the clock and icons once it faded in; so in dark
-        // mode it starts just below the status bar, which stays visible over the activity's copy of this screen.
-        // In light mode it covers the status bar too. Each time the phone's USSD dialog comes up it takes focus:
-        // its dim greys the strip and the icons turn white, then back as Chalaiden's activity gets focus again,
-        // a blink on every step of the walk (vivo V2445A and OnePlus CPH2767, light mode, 2026-12-03). Dark
-        // mode shows nothing: the dim over black is black, and the icons are white either way.
+        // Being above the status bar, it covers the clock and icons too, on purpose. Each time the phone's USSD
+        // dialog comes up it takes focus: its dim greys the strip and the icons turn white, then back as
+        // Chalaiden's activity gets focus again, a blink on every step of the walk (vivo V2445A and OnePlus
+        // CPH2767, light mode, 2026-12-03). Dark mode hid that, but is covered too, so both look the same.
         val bars = service?.let(::barSizes)
-        val overBar = bars != null && !dark(context)
+        val overBar = bars != null
         val density = context.resources.displayMetrics.density
         fun dp(px: Int) = (px / density).dp
         val padding = bars?.let {
@@ -219,9 +216,6 @@ object RunCover {
             .takeIf { it != 0 }?.let(context.resources::getDimensionPixelSize) ?: 0
         return Rect(0, dimen("status_bar_height"), 0, dimen("navigation_bar_height"))
     }
-
-    private fun dark(context: Context) =
-        context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
 
     /** The whole display's height, bars included. */
     private fun screenHeight(wm: WindowManager): Int =
