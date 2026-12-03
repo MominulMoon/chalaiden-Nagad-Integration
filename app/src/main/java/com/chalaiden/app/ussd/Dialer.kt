@@ -163,6 +163,12 @@ class Prefs(context: Context) {
         Provider.Nagad -> sp.getInt("sim_nagad", -1).takeIf { it >= 0 } ?: simSubscriptionId
     }
 
+    /** The SIM explicitly chosen for [provider], with no fallback (used by Setup so both accounts are picked). */
+    fun savedSimSubscriptionId(provider: Provider): Int? = when (provider) {
+        Provider.Bkash -> simSubscriptionId
+        Provider.Nagad -> sp.getInt("sim_nagad", -1).takeIf { it >= 0 }
+    }
+
     fun setSimSubscriptionId(provider: Provider, value: Int?) {
         when (provider) {
             Provider.Bkash -> simSubscriptionId = value
