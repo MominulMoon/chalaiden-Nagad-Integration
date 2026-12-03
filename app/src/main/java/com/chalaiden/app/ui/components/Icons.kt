@@ -97,12 +97,15 @@ object AppIcons {
         moveTo(4f, 16f); lineTo(9f, 11f); lineTo(14f, 16f); moveTo(13f, 14f); lineTo(15.5f, 11.5f); lineTo(20f, 16f)
     }
 
-    /** A phone with a plus on its screen: credit added to it, Mobile recharge. */
+    /**
+     * A phone with an arrow coming into it from the side: money going to the phone, Mobile recharge. Kept
+     * narrow with the arrow outside it, so it doesn't read as a battery charging (a plus on the screen did).
+     */
     val Recharge = svg(
         "recharge",
-        "M8.5 2.5h7A2.5 2.5 0 0 1 18 5v14a2.5 2.5 0 0 1-2.5 2.5h-7A2.5 2.5 0 0 1 6 19V5a2.5 2.5 0 0 1 2.5-2.5z",
-        "M12 8v5M9.5 10.5h5",
-        "M10.5 18h3",
+        "M3.5 4.5a2 2 0 0 1 2-2h5a2 2 0 0 1 2 2v15a2 2 0 0 1-2 2h-5a2 2 0 0 1-2-2z",
+        "M7 18h2",
+        "M21 11.5h-6.5M17.5 8.5l-3 3 3 3",
     )
 
     /** Clock hands with an arrow turning back round them: History. Lucide's "history" (ISC). */
