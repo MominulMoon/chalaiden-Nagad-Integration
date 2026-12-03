@@ -72,8 +72,6 @@ import com.chalaiden.app.ussd.UssdFlow
 import com.chalaiden.app.ussd.UssdSession
 import kotlinx.coroutines.delay
 
-private const val PIN_LENGTH = 5
-
 /**
  * The PIN being typed. Shared on purpose: the activity and the cover both draw this screen, and the
  * cover takes over a moment after it opens, so digits typed in between must carry over. Memory only.
@@ -95,8 +93,9 @@ fun RunOverlay() {
     val shown by StepReplay.shown.collectAsState()
     // A payment that went through still finishes ticking off its steps before this gives way.
     if (s == null || (s.state is RunState.Finished && StepReplay.caughtUp(s, shown))) {
-        // Between the end of a session and the phone's last dialog closing (or a trailing bKash prompt).
-        Box(Modifier.fillMaxSize().background(t.bg).systemBarsPadding()) { Waiting("Closing the bKash menu…") }
+        // Between the end of a session and the phone's last dialog closing (or a trailing prompt).
+        val service = s?.flow?.provider?.label ?: "USSD"
+        Box(Modifier.fillMaxSize().background(t.bg).systemBarsPadding()) { Waiting("Closing the $service menu…") }
         return
     }
     val phase = when {
@@ -123,7 +122,7 @@ fun RunOverlay() {
                     // Before the PIN has gone, Cancel stops it; after, it would only leave the outcome unknown.
                     Phase.Progress -> Progress(s.flow, shown ?: 0, cancellable = s.state is RunState.Working || s.state is RunState.AwaitingPin)
                     Phase.Fee -> (s.state as? RunState.AwaitingPin)?.let { FeeStep(s.flow, it) } ?: Waiting("")
-                    Phase.Confirming -> Waiting("Confirming with bKash…")
+                    Phase.Confirming -> Waiting("Confirming with ${s.flow.provider.label}…")
                 }
             }
         }
@@ -174,6 +173,7 @@ private fun holdLabel(kind: FlowKind) = when (kind) {
 private fun PinStep(flow: UssdFlow) {
     val t = tokens
     val pin = PinEntry.pin
+    val pinLength = flow.provider.pinLength
     Column(Modifier.fillMaxSize()) {
         // Details at the top; the dots, where the PIN goes and the keypad sit together on the hold button.
         // The details scroll and the keys shrink (to 40dp) before "Hold to pay" is pushed off: at 200% text
@@ -204,21 +204,21 @@ private fun PinStep(flow: UssdFlow) {
             else Modifier.weight(1f).padding(top = if (details) 24.dp else 8.dp),
             verticalArrangement = Arrangement.Bottom,
         ) {
-            PinDots(pin.length, PIN_LENGTH, Modifier.align(Alignment.CenterHorizontally))
+            PinDots(pin.length, pinLength, Modifier.align(Alignment.CenterHorizontally))
             // With One Tap on, the phone's fingerprint sheet opens over this screen by itself; "Use PIN" there
             // leaves this pad. The fingerprint key on the pad brings the sheet back while nothing is dialled yet,
-            // and not while bKash's last answer to the saved PIN was "wrong": it would only send it again.
-            val oneTap by OneTap.saved.collectAsState()
-            val suspect by OneTap.suspect.collectAsState()
+            // and not while the last answer to the saved PIN was "wrong": it would only send it again.
+            val oneTap by OneTap.saved(flow.provider).collectAsState()
+            val suspect by OneTap.suspect(flow.provider).collectAsState()
             val cold = UssdSession.current.collectAsState().value?.state == RunState.Ready
             Text(
-                "Enter your PIN", style = Type.label, color = t.inkSoft, maxLines = 1,
+                "Enter your ${flow.provider.label} PIN", style = Type.label, color = t.inkSoft, maxLines = 1,
                 modifier = Modifier.align(Alignment.CenterHorizontally).padding(top = 14.dp),
             )
             Keypad(
                 // The notice stays while typing: clearing it would resize the keys on the first press.
                 onKey = {
-                    if (PinEntry.pin.length < PIN_LENGTH) PinEntry.pin += it
+                    if (PinEntry.pin.length < pinLength) PinEntry.pin += it
                     UssdSession.warmUp()
                 },
                 onBackspace = { PinEntry.pin = PinEntry.pin.dropLast(1) },
@@ -235,22 +235,22 @@ private fun PinStep(flow: UssdFlow) {
         Spacer(Modifier.height(12.dp))
         fun send() {
             val entered = PinEntry.pin
-            if (entered.length != PIN_LENGTH) return
+            if (entered.length != pinLength) return
             PinEntry.reset()
             UssdSession.confirm(entered)
         }
         if (flow.kind == FlowKind.Balance) {
             // No money moves, so a tap is enough. warmUp first, as the hold's finger-down does: it
-            // dials again if bKash dropped an idle menu, and the session it starts takes the PIN at once.
-            PrimaryButton("Check balance", enabled = pin.length == PIN_LENGTH) {
+            // dials again if the menu dropped while idle, and the session it starts takes the PIN at once.
+            PrimaryButton("Check balance", enabled = pin.length == pinLength) {
                 UssdSession.warmUp()
                 send()
             }
         } else {
             HoldToConfirm(
                 holdLabel(flow.kind),
-                enabled = pin.length == PIN_LENGTH,
-                // Normally already warm from the first digit; dials again if bKash dropped an idle menu.
+                enabled = pin.length == pinLength,
+                // Normally already warm from the first digit; dials again if the menu dropped while idle.
                 onHoldStart = UssdSession::warmUp,
             ) { send() }
         }
@@ -266,7 +266,8 @@ private fun PinStep(flow: UssdFlow) {
 private fun Progress(flow: UssdFlow, current: Int, cancellable: Boolean) {
     val t = tokens
     // Each line says what is happening ("Entering amount"), then, once done, what happened ("Entered amount").
-    val labels: List<Pair<String, String>> = listOf("Opening bKash menu" to "Opened bKash menu") + flow.steps.dropLast(1).map {
+    val service = flow.provider.label
+    val labels: List<Pair<String, String>> = listOf("Opening $service menu" to "Opened $service menu") + flow.steps.dropLast(1).map {
         when (it) {
             is Step.Pick -> "Choosing ${it.label}" to "Chose ${it.label}"
             is Step.Answer -> it.describe.replaceFirstChar { c -> c.uppercase() }.let { now -> now to pastTense(now) }
@@ -348,7 +349,7 @@ private fun FeeStep(flow: UssdFlow, state: RunState.AwaitingPin) {
         }
         val secs = (left / 1000).toInt()
         Text(
-            if (secs > 0) "Confirm within %d:%02d".format(secs / 60, secs % 60) else "bKash timed out",
+            if (secs > 0) "Confirm within %d:%02d".format(secs / 60, secs % 60) else "${flow.provider.label} timed out",
             style = Type.label,
             color = if (secs in 1..20) t.error else t.inkSoft,
             modifier = Modifier.align(Alignment.CenterHorizontally).padding(bottom = 12.dp),
