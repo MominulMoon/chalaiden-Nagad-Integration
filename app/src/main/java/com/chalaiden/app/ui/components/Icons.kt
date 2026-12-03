@@ -97,6 +97,13 @@ object AppIcons {
         moveTo(4f, 16f); lineTo(9f, 11f); lineTo(14f, 16f); moveTo(13f, 14f); lineTo(15.5f, 11.5f); lineTo(20f, 16f)
     }
 
+    /** A phone with a bolt across it: Mobile recharge. */
+    val Recharge = svg(
+        "recharge",
+        "M8.5 2.5h7a2 2 0 0 1 2 2v15a2 2 0 0 1-2 2h-7a2 2 0 0 1-2-2v-15a2 2 0 0 1 2-2z",
+        "M12.8 7 10.5 12h3l-2.3 5",
+    )
+
     val Person = stroke("person") {
         moveTo(12f, 4f); arcTo(4f, 4f, 0f, true, true, 11.99f, 4f)
         moveTo(4.5f, 20f); curveTo(5.5f, 15.5f, 18.5f, 15.5f, 19.5f, 20f)

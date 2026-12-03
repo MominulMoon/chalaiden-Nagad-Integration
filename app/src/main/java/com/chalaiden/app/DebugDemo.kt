@@ -2,6 +2,7 @@ package com.chalaiden.app
 
 import com.chalaiden.app.ussd.FlowKind
 import com.chalaiden.app.ussd.Flows
+import com.chalaiden.app.ussd.Operator
 import com.chalaiden.app.ussd.Outcome
 import com.chalaiden.app.ussd.RunState
 import com.chalaiden.app.ussd.Sim
@@ -49,6 +50,7 @@ internal object DebugDemo {
             "send" -> FlowKind.SendMoney
             "cashout" -> FlowKind.CashOut
             "balance" -> FlowKind.Balance
+            "recharge" -> FlowKind.Recharge
             else -> FlowKind.Payment
         }
         val flow = flow(flowKind, worst)
@@ -83,6 +85,7 @@ internal object DebugDemo {
             FlowKind.SendMoney -> Flows.sendMoney(number, amount, reference)
             FlowKind.CashOut -> Flows.cashOut(number, amount)
             FlowKind.Balance -> Flows.balance()
+            FlowKind.Recharge -> Flows.recharge(number, amount.take(3), Operator.Grameenphone, postpaid = worst)
         }
     }
 

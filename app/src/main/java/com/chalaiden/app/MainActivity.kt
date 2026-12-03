@@ -61,6 +61,7 @@ import com.chalaiden.app.ui.AmountScreen
 import com.chalaiden.app.ui.HomeScreen
 import com.chalaiden.app.ui.GuideCover
 import com.chalaiden.app.ui.NumberScreen
+import com.chalaiden.app.ui.RechargeNumberScreen
 import com.chalaiden.app.ui.ResultScreen
 import com.chalaiden.app.ui.RunCover
 import com.chalaiden.app.ui.PinEntry
@@ -87,6 +88,7 @@ import com.chalaiden.app.ussd.ChalaidenAccessibility
 import com.chalaiden.app.ussd.Dialer
 import com.chalaiden.app.ussd.FlowKind
 import com.chalaiden.app.ussd.Flows
+import com.chalaiden.app.ussd.Operator
 import com.chalaiden.app.ussd.Method
 import com.chalaiden.app.ussd.Outcome
 import com.chalaiden.app.ussd.GuideSession
@@ -107,7 +109,11 @@ private sealed interface Screen {
     data class Scan(val kind: FlowKind) : Screen
     /** [groups]: how the scanned card spaced the digits, so the rail can match it; null for the usual 3-4-4. */
     data class Number(val kind: FlowKind, val number: String, val crop: Bitmap?, val groups: List<Int>? = null) : Screen
-    data class Amount(val kind: FlowKind, val number: String, val groups: List<Int>? = null, val reference: String = "") : Screen
+    data class Amount(
+        val kind: FlowKind, val number: String, val groups: List<Int>? = null, val reference: String = "",
+        val operator: Operator? = null, val postpaid: Boolean = false,
+    ) : Screen
+    data object Recharge : Screen
     data object Running : Screen
     data class Result(val flow: UssdFlow, val outcome: Outcome, val wave: Boolean = false) : Screen
     /** [fromStart]: opened from the menu, so the steps run again from the first rather than jumping to what's missing. */
@@ -542,6 +548,7 @@ class MainActivity : FragmentActivity() {
                     FlowKind.SendMoney -> amount?.let { "Send $it?" } ?: "Send money?"
                     FlowKind.CashOut -> amount?.let { "Cash out $it?" } ?: "Cash out?"
                     FlowKind.Balance -> "Check your balance?"
+                    FlowKind.Recharge -> amount?.let { "Recharge $it?" } ?: "Recharge?"
                 }
                 sheet = askFingerprint(
                     title = title,
@@ -750,6 +757,7 @@ class MainActivity : FragmentActivity() {
                 onSend = { push(Screen.Number(FlowKind.SendMoney, "", null)) },
                 onCashOut = { push(Screen.Number(FlowKind.CashOut, "", null)) },
                 onBalance = { start(Flows.balance()) },
+                onRecharge = { push(Screen.Recharge) },
                 onSetup = { push(Screen.Setup(then = null)) },
                 onRedoSetup = { push(Screen.Setup(then = null, fromStart = true)) },
                 onOneTap = { push(Screen.OneTap()) },
@@ -780,6 +788,15 @@ class MainActivity : FragmentActivity() {
                 onContinue = { number, reference -> push(Screen.Amount(screen.kind, number, screen.groups, reference)) },
                 onBack = ::pop,
             )
+            Screen.Recharge -> RechargeNumberScreen(
+                sims = Dialer.sims(this),
+                simNumber = prefs::simNumber,
+                onSaveSimNumber = { id, number -> prefs.setSimNumber(id, number) },
+                onContinue = { number, operator, postpaid ->
+                    push(Screen.Amount(FlowKind.Recharge, number, operator = operator, postpaid = postpaid))
+                },
+                onBack = ::pop,
+            )
             is Screen.Amount -> AmountScreen(
                 kind = screen.kind,
                 number = screen.number,
@@ -791,11 +808,16 @@ class MainActivity : FragmentActivity() {
                             FlowKind.SendMoney -> Flows.sendMoney(screen.number, amount, screen.reference)
                             FlowKind.CashOut -> Flows.cashOut(screen.number, amount)
                             FlowKind.Balance -> Flows.balance()
+                            FlowKind.Recharge -> Flows.recharge(
+                                screen.number, amount, screen.operator ?: Operator.Grameenphone, screen.postpaid,
+                            )
                         }.copy(groups = screen.groups),
                     )
                 },
                 onBack = ::pop,
                 onCancel = ::home,
+                operator = screen.operator,
+                postpaid = screen.postpaid,
             )
             // The same screen the cover shows over the phone's dialogs; seen here if the cover can't be drawn.
             Screen.Running -> RunOverlay()

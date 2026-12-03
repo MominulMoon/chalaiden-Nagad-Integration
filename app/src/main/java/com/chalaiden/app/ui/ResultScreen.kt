@@ -177,8 +177,7 @@ private fun ResultBody(
             }
             flow.recipient?.let {
                 Spacer(Modifier.height(if (outcome is Outcome.Success) 16.dp else 12.dp))
-                Text(if (flow.kind == FlowKind.Payment) "To shop" else if (flow.kind == FlowKind.CashOut) "To agent" else "To",
-                    style = Type.label, color = soft)
+                Text(recipientLabel(flow.kind, flow.operator, flow.postpaid), style = Type.label, color = soft)
                 Spacer(Modifier.height(2.dp))
                 NumberRail(it, groups = flow.groups ?: PhoneGroups, compact = true)
             }
@@ -291,6 +290,7 @@ private fun OutcomeBadge(flow: UssdFlow, outcome: Outcome, onPaid: () -> Unit) {
 private fun notDone(kind: FlowKind) = when (kind) {
     FlowKind.Payment -> "paid"
     FlowKind.CashOut -> "cashed out"
+    FlowKind.Recharge -> "recharged"
     else -> "sent"
 }
 
@@ -300,6 +300,7 @@ private fun describe(flow: UssdFlow, outcome: Outcome): Pair<String, String?> {
         FlowKind.SendMoney -> "Sent"
         FlowKind.CashOut -> "Cashed out"
         FlowKind.Balance -> "Your balance"
+        FlowKind.Recharge -> "Recharged"
     }
     return when (outcome) {
         is Outcome.Success -> done to when (flow.kind) {
@@ -399,6 +400,7 @@ private class Receipt(context: Context) {
         val kindLabel = when (flow.kind) {
             FlowKind.Payment -> "Payment"
             FlowKind.CashOut -> "Cash out"
+            FlowKind.Recharge -> "Mobile recharge"
             else -> "Send money"
         }
         pc.drawText(kindLabel, right - kind.measureText(kindLabel), baseline(kind, y + markH / 2), kind)
@@ -418,6 +420,7 @@ private class Receipt(context: Context) {
         val done = when (flow.kind) {
             FlowKind.Payment -> "Paid"
             FlowKind.CashOut -> "Cashed out"
+            FlowKind.Recharge -> "Recharged"
             else -> "Sent"
         }
         pc.drawText(done, left + d + 24f, baseline(verb, y + d / 2), verb)

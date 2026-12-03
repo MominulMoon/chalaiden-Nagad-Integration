@@ -105,6 +105,7 @@ import com.chalaiden.app.R
 import com.chalaiden.app.ui.components.AppIcons
 import com.chalaiden.app.ui.components.SimMark
 import com.chalaiden.app.ui.components.ActionTile
+import com.chalaiden.app.ui.components.ActionRow
 import com.chalaiden.app.ui.theme.Type
 import com.chalaiden.app.ui.theme.tokens
 import com.chalaiden.app.ussd.Sim
@@ -119,6 +120,7 @@ fun HomeScreen(
     onSend: () -> Unit,
     onCashOut: () -> Unit,
     onBalance: () -> Unit,
+    onRecharge: () -> Unit,
     /** The "Finish setup" callout: straight to the step that's missing. */
     onSetup: () -> Unit,
     /** Setup in the menu: the steps again from the first. */
@@ -201,6 +203,8 @@ fun HomeScreen(
                         ActionTile(AppIcons.CashOut, "Cash out", modifier = Modifier.weight(1f).fillMaxHeight(), onClick = onCashOut)
                         ActionTile(AppIcons.Taka, "Balance", modifier = Modifier.weight(1f).fillMaxHeight(), onClick = onBalance)
                     }
+                    // Under the four, flat, so they keep their size: recharge is used less than paying.
+                    ActionRow(AppIcons.Recharge, "Recharge", onClick = onRecharge)
                 }
                 Spacer(Modifier.height(24.dp))
             }

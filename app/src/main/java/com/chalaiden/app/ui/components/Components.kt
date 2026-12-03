@@ -213,20 +213,46 @@ fun ActionTile(icon: ImageVector, label: String, primary: Boolean = false, modif
     }
 }
 
+/** [ActionTile] laid flat across the width, for an action under the four: icon and label in a row. */
+@Composable
+fun ActionRow(icon: ImageVector, label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val t = tokens
+    val press = remember { MutableInteractionSource() }
+    Row(
+        modifier.fillMaxWidth().heightIn(min = 72.dp).pressScale(press, 0.98f).clip(RoundedCornerShape(24.dp)).background(t.surface)
+            .clickable(interactionSource = press, indication = LocalIndication.current, role = Role.Button, onClick = onClick)
+            .padding(horizontal = 18.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(icon, contentDescription = null, tint = t.ink, modifier = Modifier.size(28.dp))
+        Spacer(Modifier.width(14.dp))
+        Text(label, style = Type.title, color = t.ink, maxLines = 1)
+    }
+}
+
 /** Small pill with an icon, for secondary ways in (contacts, paste, scan). */
 @Composable
-fun Chip(icon: ImageVector, label: String, onClick: () -> Unit) {
+fun Chip(icon: ImageVector?, label: String, onClick: () -> Unit) {
+    val t = tokens
+    Chip(label, leading = icon?.let { { Icon(it, contentDescription = null, tint = t.ink, modifier = Modifier.size(18.dp)) } }, onClick = onClick)
+}
+
+/** [Chip] with any mark in front, such as an operator's logo; none when [leading] is null. */
+@Composable
+fun Chip(label: String, leading: (@Composable () -> Unit)?, onClick: () -> Unit) {
     val t = tokens
     val press = remember { MutableInteractionSource() }
     // 44dp to see, 48dp to hit: the touch target reaches past the pill.
     Row(
         Modifier.minimumInteractiveComponentSize().pressScale(press).heightIn(min = 44.dp).clip(RoundedCornerShape(50)).background(t.raised)
             .clickable(interactionSource = press, indication = LocalIndication.current, role = Role.Button, onClick = onClick)
-            .padding(start = 14.dp, end = 16.dp),
+            .padding(start = if (leading != null) 14.dp else 18.dp, end = if (leading != null) 16.dp else 18.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(icon, contentDescription = null, tint = t.ink, modifier = Modifier.size(18.dp))
-        Spacer(Modifier.width(8.dp))
+        if (leading != null) {
+            leading()
+            Spacer(Modifier.width(8.dp))
+        }
         Text(label, style = Type.label, color = t.ink)
     }
 }
