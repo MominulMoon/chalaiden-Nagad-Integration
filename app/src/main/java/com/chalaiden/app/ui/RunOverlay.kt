@@ -23,11 +23,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.systemBars
-import com.chalaiden.app.ui.beam.BeamColors
-import com.chalaiden.app.ui.beam.BeamLook
-import com.chalaiden.app.ui.beam.BeamStyle
-import com.chalaiden.app.ui.beam.BeamType
-import com.chalaiden.app.ui.beam.BorderBeam
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
@@ -103,15 +98,11 @@ fun RunOverlay(bars: PaddingValues? = null) {
     val shown by StepReplay.shown.collectAsState()
     // A payment that went through still finishes ticking off its steps before this gives way.
     val closing = s == null || (s.state is RunState.Finished && StepReplay.caughtUp(s, shown))
-    Box(Modifier.fillMaxSize().background(tokens.bg)) {
-        // [bars] is the run cover's: its window is told of no insets, so it passes the bars' real sizes.
-        val padded = bars?.let { Modifier.padding(it).consumeWindowInsets(WindowInsets.systemBars) } ?: Modifier
-        Box(Modifier.fillMaxSize().then(padded).systemBarsPadding()) {
-            // Between the end of a session and the phone's last dialog closing (or a trailing bKash prompt).
-            if (s == null || closing) Waiting("Closing the bKash menu…") else RunSteps(s, shown)
-        }
-        // Round the screen's edge, outside the bars' padding, while bKash's menu is walked with the PIN in.
-        BorderBeam(active = s != null && !closing && s.confirmed, RunBeam, Modifier.matchParentSize())
+    // [bars] is the run cover's: its window is told of no insets, so it passes the bars' real sizes.
+    val padded = bars?.let { Modifier.padding(it).consumeWindowInsets(WindowInsets.systemBars) } ?: Modifier
+    Box(Modifier.fillMaxSize().background(tokens.bg).then(padded).systemBarsPadding()) {
+        // Between the end of a session and the phone's last dialog closing (or a trailing bKash prompt).
+        if (s == null || closing) Waiting("Closing the bKash menu…") else RunSteps(s, shown)
     }
 }
 
@@ -145,9 +136,6 @@ private fun RunSteps(s: UssdSession.Snapshot, shown: Int?) {
         }
     }
 }
-
-/** The run screen's beam, picked in the Beam lab. */
-private val RunBeam = BeamStyle(BeamType.PulseInner, BeamLook.Glow, BeamColors.Colorful)
 
 private enum class Phase { Pin, Progress, Fee, Confirming }
 
