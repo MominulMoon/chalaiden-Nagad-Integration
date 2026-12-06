@@ -114,6 +114,8 @@ fun SetupScreen(
     prefs: Prefs,
     /** Opened from the menu: the steps from the first, even when they're all done. */
     fromStart: Boolean = false,
+    /** Opened for a Nagad payment: on a two-SIM phone, its SIM must be picked. Otherwise Nagad's is optional. */
+    needNagad: Boolean = false,
     rootOk: Boolean,
     shizukuOk: Boolean,
     /** Chalaiden's accessibility service is on (the Accessibility method). */
@@ -152,7 +154,8 @@ fun SetupScreen(
         if (bkashSimId == null) { bkashSimId = only; prefs.setSimSubscriptionId(Provider.Bkash, only) }
         if (nagadSimId == null) { nagadSimId = only; prefs.setSimSubscriptionId(Provider.Nagad, only) }
     }
-    val simsReady = bkashSimId != null && (sims.size <= 1 || nagadSimId != null)
+    // Many users have only bKash: Nagad's SIM is asked for only when Nagad is about to be used.
+    val simsReady = bkashSimId != null && (sims.size <= 1 || nagadSimId != null || !needNagad)
     val canFloat = remember(tick) { Settings.canDrawOverlays(context) }
     val keyboardOn = remember(tick) { ChalaidenKeyboard.isEnabled(context) }
     // Android stops showing its prompt after the second "Don't allow"; then only Settings can grant it.
@@ -374,7 +377,7 @@ private fun SimStep(
         !phoneOk -> StepHeading("Which SIMs do you use?", "Allow phone access first, so Chalaiden can see your SIMs.")
         sims.isEmpty() -> StepHeading("Which SIMs do you use?", "No SIM found. Insert your SIM card.", bodyColor = t.error)
         sims.size == 1 -> StepHeading("Your SIM", "Your phone has one SIM, so Chalaiden dials *247# and *167# on it.")
-        else -> StepHeading("Pick your SIMs", "Choose which SIM has bKash and which has Nagad. You can change them any time on the home screen.")
+        else -> StepHeading("Pick your SIMs", "Choose which SIM has bKash, and which has Nagad if you use it. You can change them any time on the home screen.")
     }
     if (sims.size <= 1) {
         Row(Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -397,7 +400,7 @@ private fun SimStep(
         }
     }
     Spacer(Modifier.height(20.dp))
-    Text("Nagad (*167#)", style = Type.button, color = t.ink)
+    Text(if (nagadSimId == null) "Nagad (*167#), if you use it" else "Nagad (*167#)", style = Type.button, color = t.ink)
     Spacer(Modifier.height(10.dp))
     Row(Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         sims.forEach { sim ->

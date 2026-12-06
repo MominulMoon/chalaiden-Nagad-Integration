@@ -448,7 +448,7 @@ class MainActivity : FragmentActivity() {
     private fun replaceTop(s: Screen) { forward = true; stack[stack.lastIndex] = s }
     private fun home() { forward = false; stack.clear(); stack += Screen.Home }
 
-    private fun phoneReady() = Dialer.hasPermissions(this) && simId() != null
+    private fun phoneReady(provider: Provider = selectedProvider) = Dialer.hasPermissions(this) && simId(provider) != null
 
     /** Nothing left to set up: automatic answering works, or the user chose guided mode. */
     private fun ready() = phoneReady() && inUse() != null
@@ -469,11 +469,13 @@ class MainActivity : FragmentActivity() {
     }
 
     private fun start(flow: UssdFlow) {
-        if (phoneReady() && backend() != null) return run(flow)
+        // The flow's own provider: Home may have moved on, and each has its own SIM.
+        if (phoneReady(flow.provider) && backend() != null) return run(flow)
         checkSetup {
             when {
-                phoneReady() && backend() != null -> run(flow)
-                phoneReady() && GUIDED_MODE && prefs.method == Method.Guided -> startGuided(flow)
+                phoneReady(flow.provider) && backend() != null -> run(flow)
+                // Guided mode's menu numbers and keyboard are bKash's: Nagad isn't guided.
+                phoneReady(flow.provider) && GUIDED_MODE && prefs.method == Method.Guided && flow.provider == Provider.Bkash -> startGuided(flow)
                 else -> push(Screen.Setup(then = flow))
             }
         }
@@ -564,12 +566,14 @@ class MainActivity : FragmentActivity() {
                     return@launch
                 }
                 val amount = flow.amount?.toLongOrNull()?.let { "%,d TK".format(it) }
+                // Says which service: the Scan shortcut opens on whichever Home was last left on.
+                val by = " with ${flow.provider.label}"
                 val title = when (flow.kind) {
-                    FlowKind.Payment -> amount?.let { "Pay $it?" } ?: "Pay?"
-                    FlowKind.SendMoney -> amount?.let { "Send $it?" } ?: "Send money?"
-                    FlowKind.CashOut -> amount?.let { "Cash out $it?" } ?: "Cash out?"
-                    FlowKind.Balance -> "Check your balance?"
-                    FlowKind.Recharge -> amount?.let { "Recharge $it?" } ?: "Recharge?"
+                    FlowKind.Payment -> amount?.let { "Pay $it$by?" } ?: "Pay$by?"
+                    FlowKind.SendMoney -> amount?.let { "Send $it$by?" } ?: "Send money$by?"
+                    FlowKind.CashOut -> amount?.let { "Cash out $it$by?" } ?: "Cash out$by?"
+                    FlowKind.Balance -> "Check your ${flow.provider.label} balance?"
+                    FlowKind.Recharge -> amount?.let { "Recharge $it$by?" } ?: "Recharge$by?"
                 }
                 sheet = askFingerprint(
                     title = title,
@@ -905,6 +909,7 @@ class MainActivity : FragmentActivity() {
             is Screen.Setup -> SetupScreen(
                 prefs = prefs,
                 fromStart = screen.fromStart,
+                needNagad = screen.then?.provider == Provider.Nagad,
                 rootOk = rootOk,
                 shizukuOk = shizukuOk,
                 a11yOk = a11yOk,

@@ -157,17 +157,16 @@ class Prefs(context: Context) {
         get() = sp.getInt("sim", -1).takeIf { it >= 0 }
         set(value) = sp.edit().putInt("sim", value ?: -1).apply()
 
-    /** The SIM saved for [provider]; Nagad falls back to the main SIM until chosen separately. */
+    /**
+     * The SIM chosen for [provider]. Nagad has no fallback to bKash's SIM: on a two-SIM phone the PIN would
+     * go to whichever Nagad account that SIM holds. A phone with one SIM needs no choice (see MainActivity).
+     */
     fun simSubscriptionId(provider: Provider): Int? = when (provider) {
-        Provider.Bkash -> simSubscriptionId
-        Provider.Nagad -> sp.getInt("sim_nagad", -1).takeIf { it >= 0 } ?: simSubscriptionId
-    }
-
-    /** The SIM explicitly chosen for [provider], with no fallback (used by Setup so both accounts are picked). */
-    fun savedSimSubscriptionId(provider: Provider): Int? = when (provider) {
         Provider.Bkash -> simSubscriptionId
         Provider.Nagad -> sp.getInt("sim_nagad", -1).takeIf { it >= 0 }
     }
+
+    fun savedSimSubscriptionId(provider: Provider): Int? = simSubscriptionId(provider)
 
     fun setSimSubscriptionId(provider: Provider, value: Int?) {
         when (provider) {
