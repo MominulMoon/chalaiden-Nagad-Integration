@@ -148,7 +148,8 @@ private fun Header(flow: UssdFlow, running: Boolean) {
         FlowKind.Balance -> "Checking balance"
         FlowKind.Recharge -> if (running) "Recharging" else "Recharge"
     }
-    Text(verb, style = Type.title, color = t.inkSoft)
+    // Which service, always: the Scan shortcut opens on whichever one Home was last left on.
+    Text("$verb · ${flow.provider.label}", style = Type.title, color = t.inkSoft)
     if (flow.amount != null) {
         AmountText("%,d".format(flow.amount.toLongOrNull() ?: 0))
     }

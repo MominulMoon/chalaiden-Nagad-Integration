@@ -40,17 +40,20 @@ object OneTap {
     enum class Sensor { InDisplay, Side, Back, Unknown }
 
     private val _saved = Provider.entries.associateWith { MutableStateFlow(false) }
-    fun saved(provider: Provider): StateFlow<Boolean> = _saved.getValue(provider).asStateFlow()
+    // One read-only flow per provider, made once: a new one each call restarts collectAsState on every recomposition.
+    private val savedFlows = _saved.mapValues { it.value.asStateFlow() }
+    fun saved(provider: Provider): StateFlow<Boolean> = savedFlows.getValue(provider)
     val saved: StateFlow<Boolean> get() = saved(Provider.Bkash)
 
     private val _suspect = Provider.entries.associateWith { MutableStateFlow(false) }
+    private val suspectFlows = _suspect.mapValues { it.value.asStateFlow() }
 
     /**
      * The provider refused the saved PIN on its last use and it hasn't been changed since. The fingerprint is
      * then not offered on the PIN screen: one more wrong PIN brings a lock closer. Saving a PIN, or the
      * provider accepting this one, clears it.
      */
-    fun suspect(provider: Provider): StateFlow<Boolean> = _suspect.getValue(provider).asStateFlow()
+    fun suspect(provider: Provider): StateFlow<Boolean> = suspectFlows.getValue(provider)
     val suspect: StateFlow<Boolean> get() = suspect(Provider.Bkash)
 
     /** The fingerprint sheet is up; the run cover stays down meanwhile, or it would hide the sheet. */
@@ -186,7 +189,7 @@ object OneTap {
      */
     fun isWrongPin(text: String): Boolean = WRONG_PIN.containsMatchIn(text)
 
-    private val WRONG_PIN = Regex("""\bpin\b.{0,20}\b(wrong|invalid|incorrect|mismatch)|\b(wrong|invalid|incorrect)\s+(mobile\s+)?pin\b""", RegexOption.IGNORE_CASE)
+    private val WRONG_PIN = Regex("""\bpin\b.{0,20}\b(wrong|invalid|incorrect|mismatch)|\b(wrong|invalid|incorrect)\s+((mobile|menu|account|bkash|nagad)\s+)?pin\b""", RegexOption.IGNORE_CASE)
 
     /**
      * Best effort: Android has no public way to ask where the sensor is. Phones built on AOSP's config

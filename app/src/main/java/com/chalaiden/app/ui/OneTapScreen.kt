@@ -116,7 +116,8 @@ fun OneTapScreen(
 
     Column(Modifier.fillMaxSize().background(t.bg).systemBarsPadding()) {
         TopBar("One Tap", onBack = { if (typing) entering = false else onBack() })
-        if (!typing && readiness == OneTap.Readiness.Ready) {
+        // Also while the sensor is away, so a PIN saved for the other service can still be found and turned off.
+        if (!typing && (readiness == OneTap.Readiness.Ready || Provider.entries.any { OneTap.saved(it).value })) {
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp)
                     .clip(RoundedCornerShape(50)).background(t.surface).padding(4.dp).selectableGroup(),
