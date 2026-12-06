@@ -98,7 +98,7 @@ class UssdEngine(val flow: UssdFlow, private val clock: () -> Long = System::cur
             }
             RunState.Confirming -> {
                 if (dialog is Dialog.Prompt && dialog.text == pinPrompt) return Action.None
-                finish(Outcomes.classify(flow.kind, textOf(dialog)))
+                finish(Outcomes.classify(flow.kind, textOf(dialog), flow.provider))
                 if (dialog is Dialog.Prompt) Action.Cancel else Action.Dismiss
             }
             is RunState.Finished -> if (dialog is Dialog.Prompt) Action.Cancel else Action.Dismiss
@@ -214,15 +214,11 @@ class UssdEngine(val flow: UssdFlow, private val clock: () -> Long = System::cur
         val p = pin ?: return Action.None
         val details = Prompt.details(text).associate { (k, v) -> k.lowercase() to v }
         flow.recipient?.let { want ->
-            val recipient = details["to"]
-                ?: details["merchant"]
-                ?: details["receiver"]
-                ?: details["uddokta"]
-                ?: details["agent"]
-                ?: details["account"]
-                ?: details["number"]
-                ?: details["mobile"]
-            if (digits(recipient) != digits(want)) return mismatch(text)
+            // A merchant's name may sit beside its number ("Merchant: Cafe 24", "Account: 0178…"): only fields
+            // holding a phone-length number count. At least one must match, and none may disagree.
+            val numbers = details.filterKeys { RECIPIENT_KEY.containsMatchIn(it) }.values
+                .map { digits(it).orEmpty() }.filter { it.length >= 10 }
+            if (numbers.isEmpty() || numbers.any { it != digits(want) }) return mismatch(text)
         }
         flow.amount?.let { want ->
             // An amount that can't be read never matches, not even a summary whose amount can't be read either.
@@ -230,14 +226,20 @@ class UssdEngine(val flow: UssdFlow, private val clock: () -> Long = System::cur
             if (amountOf(details["amount"]) != wanted) return mismatch(text)
         }
         // A fee Chalaiden can't read is shown too, rather than taken as free.
-        val fee = (details["fee"] ?: details["charge"] ?: details["cost"])
-            ?.takeIf { amountOf(it).let { a -> a == null || a > 0.0 } }
+        // Any fee-like field ("Fee", "Service Charge", "Cash Out Charge"), and the first that isn't zero:
+        // "Fee: Tk 0.00" beside "Charge: Tk 5.00" still holds the PIN back.
+        val fee = details.filterKeys { FEE_KEY.containsMatchIn(it) && "total" !in it }.values
+            .firstOrNull { amountOf(it).let { a -> a == null || a > 0.0 } }
         if (fee != null) {
             state = RunState.AwaitingPin(Prompt.details(text), clock(), feeToConfirm = fee)
             return Action.None
         }
         return submitPin(p)
     }
+
+    /** Summary fields naming who the money goes to (keys lowercased); a reference or counter never counts. */
+    private val RECIPIENT_KEY = Regex("""^(?!.*\b(?:ref\w*|counter|trx\w*|txn\w*)\b).*\b(?:to|merchant|receiver|uddokta|agent|account|a/c|number|mobile)\b""")
+    private val FEE_KEY = Regex("""\b(?:fee|charge|cost)\b""")
 
     private fun digits(s: String?) = s?.filter { it.isDigit() }?.takeLast(11)
 
@@ -291,11 +293,16 @@ object Outcomes {
      * Reads bKash's reply after the PIN was sent.
      * Misreading a failure as success is the worst case, so anything unrecognised is Unknown.
      */
-    fun classify(kind: FlowKind, text: String): Outcome {
+    fun classify(kind: FlowKind, text: String, provider: Provider = Provider.Bkash): Outcome {
         val trx = Prompt.trxId(text)
-        if (trx != null) return Outcome.Success(text, trx)
+        if (trx != null) {
+            // bKash only sends a TrxID with a success. Nagad's receipts haven't been seen failing yet, so a
+            // TxnID beside failure words and no "successful" is left for the user to check, not shown as paid.
+            val doubtful = provider != Provider.Bkash && FAILURE.containsMatchIn(text) && !SUCCESS.containsMatchIn(text)
+            return if (doubtful) Outcome.Unknown(text) else Outcome.Success(text, trx)
+        }
         if (kind == FlowKind.Balance && Regex("""balance""", RegexOption.IGNORE_CASE).containsMatchIn(text) &&
-            Regex("""Tk\.?\s*[\d,]+""").containsMatchIn(text)
+            Regex("""Tk\.?\s*[\d,]+""", RegexOption.IGNORE_CASE).containsMatchIn(text)
         ) return Outcome.Success(text, null)
 
         // No receipt. bKash's refusals are short sentences ("Cannot pay self.", "Insufficient balance",
@@ -304,6 +311,8 @@ object Outcomes {
         if (FAILURE.containsMatchIn(text)) return Outcome.Failed(text, pinSent = true)
         return Outcome.Unknown(text)
     }
+
+    private val SUCCESS = Regex("""\bsuccess(?:ful(?:ly)?)?\b""", RegexOption.IGNORE_CASE)
 
     private val FAILURE = Regex(
         """\b(cannot|can'?t|unable|not (?:allowed|permitted|valid|registered|eligible|found|active)|invalid|""" +

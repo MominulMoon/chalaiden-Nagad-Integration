@@ -1,6 +1,7 @@
 package com.chalaiden.app.ussd
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** Nagad `*167#` flow and parsing tests. */
@@ -82,5 +83,58 @@ class NagadEngineTest {
         // Captured on Redmi 10C (MIUI 14, Android 13): two spaces after "Balance:" plus "0. Main Menu".
         assertEquals("1188.09", Prompt.balances("Balance:  Tk 1188.09\n0. Main Menu")["current"])
         assertEquals("71A9BC23", Prompt.trxId("Cash Out successful. TxnID: 71A9BC23"))
+    }
+
+    @Test fun aTxnIdBesideAFailureIsNotASuccess() {
+        val o = Outcomes.classify(FlowKind.Payment, "Transaction failed. Insufficient balance. TxnID: 7AB12CD3", Provider.Nagad)
+        assertTrue(o is Outcome.Unknown)
+        val ok = Outcomes.classify(FlowKind.Payment, "Payment successful. Daily limit left Tk 20,000. TxnID: 7AB12CD3", Provider.Nagad)
+        assertEquals("7AB12CD3", (ok as Outcome.Success).trxId)
+    }
+
+    private fun toPin(e: UssdEngine) {
+        assertEquals(Action.Reply("4"), e.onDialog(prompt(menu)))
+        assertEquals(Action.Reply("01783007004"), e.onDialog(prompt("Enter Merchant A/C Number:")))
+        assertEquals(Action.Reply("250"), e.onDialog(prompt("Enter Amount:")))
+    }
+
+    @Test fun anotherRecipientOnTheSummaryCancels() {
+        val e = UssdEngine(Flows.payment("01783007004", "250", null, Provider.Nagad))
+        e.presetPin("1234")
+        toPin(e)
+        assertEquals(Action.Cancel, e.onDialog(prompt("Payment\nMerchant A/C: 01999999999\nAmount: Tk 250\nEnter PIN:")))
+    }
+
+    @Test fun anotherAmountOnTheSummaryCancels() {
+        val e = UssdEngine(Flows.payment("01783007004", "250", null, Provider.Nagad))
+        e.presetPin("1234")
+        toPin(e)
+        assertEquals(Action.Cancel, e.onDialog(prompt("Payment\nMerchant A/C: 01783007004\nAmount: Tk 2500\nEnter PIN:")))
+    }
+
+    @Test fun aShopNameBesideItsNumberStillMatches() {
+        val e = UssdEngine(Flows.payment("01783007004", "250", null, Provider.Nagad))
+        e.presetPin("1234")
+        toPin(e)
+        val confirm = "Payment\nMerchant: Cafe 24\nMerchant A/C: 01783007004\nAmount: Tk 250\nEnter PIN:"
+        assertEquals("1234", (e.onDialog(prompt(confirm)) as Action.Reply).text)
+    }
+
+    @Test fun aMultiWordChargeHoldsThePin() {
+        val e = UssdEngine(Flows.cashOut("01783007004", "1000", Provider.Nagad))
+        e.presetPin("1234")
+        assertEquals(Action.Reply("1"), e.onDialog(prompt(menu)))
+        assertEquals(Action.Reply("01783007004"), e.onDialog(prompt("Enter Uddokta A/C Number:")))
+        assertEquals(Action.Reply("1000"), e.onDialog(prompt("Enter Amount:")))
+        val confirm = "Cash Out\nUddokta: 01783007004\nAmount: Tk 1000\nFee: Tk 0.00\nService Charge: Tk 15.00\nEnter PIN:"
+        assertEquals(Action.None, e.onDialog(prompt(confirm)))
+        assertEquals("Tk 15.00", (e.state as RunState.AwaitingPin).feeToConfirm)
+    }
+
+    @Test fun anInvalidAmountPromptIsNotAnswered() {
+        val e = UssdEngine(Flows.payment("01783007004", "250", null, Provider.Nagad))
+        assertEquals(Action.Reply("4"), e.onDialog(prompt(menu)))
+        assertEquals(Action.Reply("01783007004"), e.onDialog(prompt("Enter Merchant A/C Number:")))
+        assertEquals(Action.Cancel, e.onDialog(prompt("Invalid amount. Minimum amount is Tk 10")))
     }
 }

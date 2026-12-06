@@ -4,7 +4,8 @@ package com.chalaiden.app.ussd
 object Prompt {
     // "4 Payment", "0. Main Menu", "2 - No", and "9.My bKash" with no space (Banglalink, vivo V2445A, 2026-11-12)
     private val menuLine = Regex("""^(\d{1,2})(?:\s*[.):-]\s*|\s+)(\S.*)$""")
-    private val keyValue = Regex("""^([A-Za-z][A-Za-z ]{1,24}):\s*(.+)$""")
+    // "Merchant A/C", "Mobile No." (Nagad's wording) as well as bKash's plain words.
+    private val keyValue = Regex("""^([A-Za-z][A-Za-z /.]{1,24}):\s*(.+)$""")
     private val trxId = Regex("""(?:TrxID|TxnID)[:\s]*([A-Z0-9]{6,})""", RegexOption.IGNORE_CASE)
 
     /**

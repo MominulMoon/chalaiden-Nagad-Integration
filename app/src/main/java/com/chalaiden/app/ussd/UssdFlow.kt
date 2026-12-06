@@ -98,6 +98,9 @@ object Flows {
 
     private fun rx(pattern: String) = Regex(pattern, RegexOption.IGNORE_CASE)
 
+    /** "Enter Amount:" or a bare "Amount:", but not "Invalid amount" or a "Fixed Amount" menu line. */
+    private val NAGAD_AMOUNT = rx("""^\s*(?:enter\s+(?:the\s+)?)?amount\b""")
+
     fun payment(merchant: String, amount: String, reference: String?, provider: Provider = Provider.Bkash): UssdFlow {
         val ref = reference?.takeIf { it.isNotBlank() } ?: DEFAULT_REFERENCE
         val steps = when (provider) {
@@ -111,8 +114,9 @@ object Flows {
             Provider.Nagad -> listOf(
                 Step.Pick("Payment"),
                 Step.Answer(rx("merchant.*(?:account|a/c|number|no)"), merchant, "Entering shop number"),
-                Step.Answer(rx("enter amount|amount"), amount, "Entering amount"),
-                Step.Answer(rx("counter"), "1", "Entering counter", optional = true),
+                Step.Answer(NAGAD_AMOUNT, amount, "Entering amount"),
+                // Nagad asks single-counter shops' payers for a counter too; 1 is the only one such a shop has.
+                Step.Answer(rx("counter"), "1", "Entering counter 1", optional = true),
                 Step.Answer(rx("reference"), ref, "Adding reference", optional = true),
                 Step.Pin,
             )
@@ -137,7 +141,7 @@ object Flows {
             Provider.Nagad -> listOf(
                 Step.Pick("Send Money"),
                 Step.Answer(rx("receiver.*(?:account|a/c|number|no)"), receiver, "Entering receiver number"),
-                Step.Answer(rx("enter amount|amount"), amount, "Entering amount"),
+                Step.Answer(NAGAD_AMOUNT, amount, "Entering amount"),
                 Step.Answer(rx("reference"), ref, "Adding reference", optional = true),
                 Step.Pin,
             )
@@ -161,9 +165,9 @@ object Flows {
             )
             Provider.Nagad -> listOf(
                 Step.Pick("Cash Out"),
-                Step.Pick("From Uddokta", match = rx("uddokta|agent"), optional = true),
+                Step.Pick("From Uddokta", match = rx("^(?:from\\s+)?(?:uddokta|agent)\\b"), optional = true),
                 Step.Answer(rx("(?:uddokta|agent).*(?:account|a/c|number|no)"), agent, "Entering agent number"),
-                Step.Answer(rx("enter amount|amount"), amount, "Entering amount"),
+                Step.Answer(NAGAD_AMOUNT, amount, "Entering amount"),
                 Step.Pin,
             )
         }
