@@ -51,11 +51,11 @@ object Charges {
         if (System.currentTimeMillis() - sp.getLong(CHECKED_AT, 0L) < EVERY_MILLIS) return
         val rates = withContext(Dispatchers.IO) { runCatching { parseRates(fetch()) }.getOrNull() } ?: return
         sp.edit().apply {
-            putInt(BP, rates.bkash)
+            rates.bkash?.let { putInt(BP, it) }
             rates.nagad?.let { putInt(NAGAD_BP, it) }
             putLong(CHECKED_AT, System.currentTimeMillis())
         }.apply()
-        _cashOutBp.value = rates.bkash
+        rates.bkash?.let { _cashOutBp.value = it }
         rates.nagad?.let { _nagadCashOutBp.value = it }
     }
 
@@ -78,16 +78,16 @@ object Charges {
         }
     }
 
-    internal data class Rates(val bkash: Int, val nagad: Int?)
+    internal data class Rates(val bkash: Int?, val nagad: Int?)
 
-    /** A rate outside 0.01% to 5% is a typo in the file, not a real price: the last good one stays. */
+    /**
+     * A rate outside 0.01% to 5% is a typo in the file, not a real price: the last good one stays. Each
+     * rate is read on its own, so a typo in one doesn't throw the other away.
+     */
     internal fun parseRates(json: String): Rates? {
         val o = JSONObject(json)
-        val bkash = Math.round(o.getDouble("cash_out_percent") * 100).toInt().takeIf { it in 1..500 } ?: return null
-        val nagad = if (o.has("nagad_cash_out_percent") && !o.isNull("nagad_cash_out_percent")) {
-            Math.round(o.getDouble("nagad_cash_out_percent") * 100).toInt().takeIf { it in 1..500 }
-        } else null
-        return Rates(bkash, nagad)
+        fun rate(key: String) = o.optDouble(key).takeIf { !it.isNaN() }?.let { Math.round(it * 100).toInt() }?.takeIf { it in 1..500 }
+        return Rates(rate("cash_out_percent"), rate("nagad_cash_out_percent")).takeIf { it.bkash != null || it.nagad != null }
     }
 
     private fun prefs(context: Context) = context.getSharedPreferences("chalaiden_charges", Context.MODE_PRIVATE)

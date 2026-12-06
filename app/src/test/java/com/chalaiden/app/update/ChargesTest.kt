@@ -17,5 +17,10 @@ class ChargesTest {
         val legacy = Charges.parseRates("""{"cash_out_percent": 1.85}""")!!
         assertEquals(185, legacy.bkash)
         assertEquals(null, legacy.nagad)
+        // A typo in one rate keeps the other.
+        val typo = Charges.parseRates("""{"cash_out_percent": 185, "nagad_cash_out_percent": 1.5}""")!!
+        assertEquals(null, typo.bkash)
+        assertEquals(150, typo.nagad)
+        assertEquals(null, Charges.parseRates("""{"cash_out_percent": "x"}"""))
     }
 }
